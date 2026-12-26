@@ -4,7 +4,6 @@ import "../styles/base.css";
 import "../styles/chrome.css";
 import "../styles/sheet.css";
 
-import { exampleStrokes } from "../example.ts";
 import { thingName, withEmoji } from "../ink/emoji.ts";
 import { readInk, type InkReading, type Mark } from "../ink/marks.ts";
 import { bbox, halfway, inside, lineDist, type Point } from "../reader/geometry.ts";
@@ -12,9 +11,8 @@ import { toMermaid, toStateMermaid } from "../reader/mermaid.ts";
 import { numberStates, type DiagramKind, type LineStyle, type Reading, type ReadEdge, type ReadShape, type StateRole } from "../reader/recognize.ts";
 import { TEMPLATES as OUTLINES, type ShapeKind } from "../reader/shapes.ts";
 import { initChrome } from "../site/theme.ts";
-import { svgLine } from "./brush.ts";
 import { createColors } from "./colors.ts";
-import { cancelRenders, hex, loadMermaid, palette, render, type Icon } from "./diagram.ts";
+import { cancelRenders, loadMermaid, palette, render, type Icon } from "./diagram.ts";
 import { cut } from "./cut.ts";
 import { fromFile, keep, loadKept, toFile } from "./drawing.ts";
 import { embeddedFonts, portableSvg, saveFile, toPng } from "./export.ts";
@@ -25,8 +23,11 @@ import { boxOf, copyStrokes } from "./select.ts";
 import { ADDABLE, TEMPLATES, shapeParts, type AddKind, type Part } from "./templates.ts";
 import { keepOffline } from "../offline/register.ts";
 import { pack } from "./share.ts";
+import { kept, nameIn, openScene, unpacked, type Packed, type PeopleFile } from "./scenes.ts";
 import { createStage } from "./stage.ts";
-import { pair } from "./tide.ts";
+import { createWelcome } from "./welcome.ts";
+import { codeWith, pictured, picturesOf } from "./pictures.ts";
+import { join, targets } from "./tide.ts";
 import { createRunner } from "./run.ts";
 import { snapChosen } from "./tidy.ts";
 
@@ -113,6 +114,8 @@ const state = {
   diagram: "flowchart" as DiagramKind,
 };
 
+const PLACEHOLDER = $<HTMLTextAreaElement>("code").placeholder;
+
 // ─── the drawing ───────────────────────────────────────────────────────────
 const canvas = $<HTMLCanvasElement>("pad");
 /** What was cut or copied: the strokes, and the names and choices kept against them, by stroke id. */
@@ -123,6 +126,7 @@ const pad = createPad(canvas, {
   // The hint over an empty drawing makes way as soon as the pen or a finger starts drawing.
   begin() {
     $("hint").hidden = true;
+    welcome.stop();
     clearTimeout(timers.live);
     hands.warm();
   },
@@ -206,6 +210,10 @@ function setStrokes(next: DrawnStroke[]) {
   state.stale = true;
   $("go").dataset.stale = String(next.length > 0);
   $("hint").hidden = next.length > 0;
+  if (next.length) {
+    welcome.stop(true);
+    code.placeholder = PLACEHOLDER;
+  }
   $<HTMLButtonElement>("undo").disabled = !state.undo.length;
   $<HTMLButtonElement>("clear").disabled = !next.length;
   $<HTMLButtonElement>("redo").disabled = !state.redo.length;
@@ -1102,28 +1110,8 @@ let picturesOn = false;
 try {
   picturesOn = localStorage.getItem(PICTURES_KEY) === "on";
 } catch {}
-/** The drawings of things in the reading, each as a small picture, and the frame its shape gives it. */
-function doodles(): Record<string, Icon & { form: string }> {
-  const m = state.reading, out: Record<string, Icon & { form: string }> = {}, L = pad.look();
-  if (!m || m.diagram === "state") return out;
-  const byId = new Map(state.strokes.map((s) => [s.id, s]));
-  for (const n of m.nodes) {
-    const form = m.bare.includes(n.id) ? "" : { rect: "square", stadium: "rounded", circle: "circle" }[n.kind as string], strokes = (m.things[n.id]?.ids ?? []).flatMap((id) => byId.get(id) ?? []);
-    if (form === undefined || !strokes.length) continue;
-    const b = bbox(strokes.flatMap((s) => s.pts)), k = 88 / Math.max(b.w, b.h, 1), w = b.w * k + 12, h = b.h * k + 12;
-    const paths = strokes.map((s) => `<path stroke="${hex(L.draw[s.color] || L.draw.ink)}" d="${svgLine(s.pts, ([x, y]) => [(x - b.x0) * k + 6, (y - b.y0) * k + 6], 1)}"/>`);
-    out[n.id] = { form, width: Math.round(w), height: Math.round(h), body: `<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${paths.join("")}</g>` };
-  }
-  return out;
-}
-const ICON = 76;
-/** A shape's code with its drawing in it: as a picture any Mermaid that allows pictures can show, or by name, for this page. */
-function pictured(id: string, d: Icon & { form: string }, name: string, inCode: boolean): string {
-  const label = name.replace(/\\/g, "#92;");
-  if (!inCode) return `${id}@{ icon: "ink:${id}", ${d.form ? `form: "${d.form}", ` : ""}label: "${label}", pos: "b", h: ${ICON} }`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${d.width} ${d.height}" width="${d.width}" height="${d.height}">${d.body}</svg>`, k = ICON / Math.max(d.width, d.height);
-  return `${id}@{ img: "data:image/svg+xml;base64,${btoa(svg)}", label: "${label}", pos: "b", w: ${Math.round(d.width * k)}, h: ${Math.round(d.height * k)}, constraint: "on" }`;
-}
+/** The drawing's own pictures of things, by the id of the shape each stands in. */
+const doodles = () => picturesOf(state.reading, state.strokes, pad.look().draw);
 function writeCodeText() {
   const m = state.reading;
   if (!m) return;
@@ -1140,7 +1128,7 @@ function shownCode(): { text: string; icons?: Record<string, Icon> } {
   if (state.edited || !m || m.diagram === "state") return { text: code.value.trim() };
   const own = doodles();
   if (!Object.keys(own).length) return { text: code.value.trim() };
-  return { text: toMermaid(m, { labels: codeNames(false), shape: (id, name) => own[id] && pictured(id, own[id], name, false) }), icons: own };
+  return { text: codeWith(m, own, codeNames(false)), icons: own };
 }
 function writeCode() {
   if (!state.reading) return;
@@ -1214,7 +1202,10 @@ async function draw() {
       return;
     }
   }
-  if (shown) stage.setScene(pair(state.reading && !state.stale ? state.reading : EMPTY, state.reading && !state.stale ? state.strokes : [], shown, (id) => nameNow(id) || state.reading?.nodes.find((n) => n.id === id)?.label || state.reading?.groups.find((g) => g.id === id)?.label || ""));
+  if (shown) {
+    const fresh = state.reading && !state.stale, m = fresh ? state.reading! : EMPTY, all = [...m.nodes, ...m.groups];
+    stage.setScene(join(m, fresh ? state.strokes : [], targets(m, shown, (id) => nameNow(id) || all.find((n) => n.id === id)?.label || "")));
+  }
   saves();
 }
 /** No drawing: for a diagram whose code was only typed. */
@@ -1446,7 +1437,7 @@ moreList.addEventListener("click", (e) => {
   if (!act) return;
   openMore(false);
   more.focus();
-  if (act === "example") loadExample();
+  if (act === "example") void loadExample();
   if (act === "fit") pad.fitContent();
   if (act === "live") setLive(!live);
   if (act === "hands") setHands(!handsOn);
@@ -1469,19 +1460,32 @@ function clearAll() {
   tell("Cleared. Undo brings the drawing back.");
   names();
 }
-function loadExample() {
-  const w = Math.max(320, Math.min(pad.size.w, 520));
-  // A fresh start: nothing carries over from the drawing it replaces, and the example is a flowchart.
+/** Puts a kept drawing on the sheet, in place of what is there. Undo brings that back. */
+function putOnSheet(d: Packed) {
+  const { strokes } = openScene(d), ids = strokes.map(() => pad.nextId());
+  // A fresh start: nothing carries over from the drawing it replaces, and these are all flowcharts.
   state.reading = null;
   setDiagram("flowchart", false);
   setEdited(false);
-  commit(exampleStrokes(w).map((s) => ({ id: pad.nextId(), color: s.color ?? "ink", pts: s.pts, by: "mouse" as const })));
-  state.marks = [];
+  if (stage.side === "diagram") stage.show("ink", 0);
+  commit(strokes.map((s, i) => ({ ...s, id: ids[i], by: "mouse" as const })));
+  state.marks = d.marks.map((m) => ({ ...m, ids: m.ids.map((i) => ids[i]) }));
   pad.resetView();
   pad.fitContent();
   read();
 }
-$("hint-example").addEventListener("click", loadExample);
+async function loadExample() {
+  try {
+    putOnSheet(await kept<Packed>("first"));
+  } catch {
+    tell("The example did not load. Check the connection and try again.");
+  }
+}
+$("hint-example").addEventListener("click", () => void loadExample());
+$("hint-again").addEventListener("click", () => {
+  $("hint-again").hidden = true;
+  void welcome.play();
+});
 function stamp() {
   const d = new Date(), two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
@@ -1611,6 +1615,19 @@ function insets() {
   const side = wide.matches && !document.body.classList.contains("no-card") && !isFull() ? 404 : 0;
   return { left: 0, top: isFull() ? 8 : 64, right: side, bottom: dockWrap.offsetHeight + 6 };
 }
+/** The empty sheet's drawing plays beside the words on a wide sheet, and under them on a narrow one. */
+const welcome = createWelcome(
+  pad,
+  () => {
+    const i = insets(), box = canvas.getBoundingClientRect(), hint = $("hint").getBoundingClientRect(), w = box.width - i.left - i.right, h = box.height - i.top - i.bottom, m = 14;
+    return w > 820 ? { x: i.left + w * 0.45, y: i.top + 20, w: w * 0.5, h: h - 40 } : { x: i.left + m, y: hint.bottom - box.top + 6, w: w - 2 * m, h: Math.max(120, box.height - i.bottom - (hint.bottom - box.top) - 14) };
+  },
+  {
+    // Its code stands in the code box until there is a drawing, as its placeholder.
+    stands: ({ reading: m }) => (code.placeholder = toMermaid(m, { labels: Object.fromEntries([...m.nodes, ...m.edges].map((x) => [x.id, m.things[x.id] ? withEmoji(m.things[x.id].text, nameIn(m, x.id)) : nameIn(m, x.id)])) })),
+    over: () => void ($("hint-again").hidden = false),
+  },
+);
 const layout = () => pad.setInsets(insets());
 /** The card stands beside the sheet on a wide screen, with the code over the names; on a narrow one it comes up over the sheet's foot, with a tab for each. */
 const tabs = [$("tab-code"), $("tab-names")], panels = [$("panel-code"), $("panel-names")];
@@ -1854,13 +1871,39 @@ initChrome(() => {
   if (code.value.trim()) draw();
 });
 document.body.dataset.tool = "draw";
-const kept = loadKept();
-if (kept && (kept.strokes.length || kept.mermaid.trim())) {
-  restore(kept);
+const last = loadKept();
+if (last && (last.strokes.length || last.mermaid.trim())) {
+  restore(last);
   state.undo = [];
   $<HTMLButtonElement>("undo").disabled = true;
 }
 restoring = false;
-if (state.strokes.length && !kept?.marks) readSoon();
+if (state.strokes.length && !last?.marks) readSoon();
+/** A drawing by its key in the address, as the people's page links to it: a whole one, or a doodle on its own. */
+async function fromAddress(): Promise<boolean> {
+  const want = /^#(drawing|doodle)=(\w+)$/.exec(location.hash);
+  if (!want) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  const had = state.strokes.length > 0;
+  try {
+    const file = await kept<PeopleFile>("drawings"), d = file.diagrams.find((x) => x.key === want[2]), t = file.doodles.find((x) => x.key === want[2]);
+    if (d) putOnSheet(d);
+    else if (t) {
+      const w = pad.size.w - insets().left - insets().right, strokes = t.strokes.map((q) => ({ id: pad.nextId(), color: "ink", by: "mouse" as const, pts: unpacked(q, 2).map(([x, y]): Point => [x * 1.4 + w / 2 - 70, y * 1.4 + 150]) }));
+      commit(strokes);
+      state.marks = [{ kind: "thing", ids: strokes.map((s) => s.id), text: t.word, others: [], sure: 1 }];
+      read();
+    } else return false;
+    if (had) tell("Your own drawing is one Undo away.");
+    return true;
+  } catch {
+    tell("That drawing did not load. Check the connection and try again.");
+    return false;
+  }
+}
+addEventListener("hashchange", () => void fromAddress());
+void document.fonts.ready.then(async () => {
+  if (!(await fromAddress()) && !state.strokes.length && !code.value.trim()) void welcome.play();
+});
 // The networks load once the page has settled, so the first drawing finds them there.
 (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1200)))(() => handsOn && hands.warm());

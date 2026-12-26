@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Drawn by people · mermaidify</title>
+    <meta name="description" content="Flowcharts and doodles people drew by hand and gave away, read by mermaidify. Watch each one draw itself and turn into its diagram, or open it on the sheet." />
+    <meta property="og:title" content="Drawn by people · mermaidify" />
+    <meta property="og:description" content="Flowcharts and doodles people drew by hand and gave away. Watch each one draw itself and turn into its diagram." />
+    <!--site-head:people-->
+    <script type="module" src="/src/people/main.ts"></script>
+  </head>
+  <body class="people-page">
+    <a class="skip" href="#main">Skip to the drawings</a>
+    <!--site-header:people-->
+    <main id="main">
+      <section class="lead" aria-labelledby="people-title">
+        <div class="lead-words">
+          <h1 id="people-title">Drawn by people</h1>
+          <p>mermaidify learned to read from flowcharts and doodles that people drew by hand and gave away. These are some of them, in the order each stroke was made, read by the same reader that reads yours.</p>
+          <p class="lead-acts"><a class="btn" id="lead-open" href="../">Open this one on the sheet</a><button class="btn btn-quiet" type="button" id="lead-next">Next drawing</button><button class="btn btn-quiet" type="button" id="lead-pause" aria-pressed="false">Pause</button></p>
+        </div>
+        <canvas id="lead" role="img" aria-label="A hand-drawn flowchart drawing itself and turning into its diagram"></canvas>
+      </section>
+      <section class="charts" aria-labelledby="charts-title">
+        <h2 id="charts-title">Flowcharts</h2>
+        <p>From Google’s Didi set: people were shown a chart and drew it on a tablet. Slide each one between its ink and its diagram, or play it.</p>
+        <ul id="charts" class="chart-grid"></ul>
+      </section>
+      <section class="doodles" aria-labelledby="doodles-title">
+        <h2 id="doodles-title">Doodles</h2>
+        <p>From Quick, Draw!, where people had 20 seconds to draw a thing. mermaidify knows 335 things by their drawings. Pick one to put it on the sheet, and draw a line from it.</p>
+        <ul id="doodles" class="doodle-wall"></ul>
+      </section>
+      <section class="credit-note" aria-labelledby="thanks-title">
+        <h2 id="thanks-title">Where they come from</h2>
+        <p>The flowcharts are from <a href="https://github.com/google-research/google-research/tree/master/didi_dataset" rel="noopener">The Didi dataset: Digital Ink Diagram data</a> by Philippe Gervais, Thomas Deselaers, Emre Aksan, and Otmar Hilliges. The doodles are from <a href="https://quickdraw.withgoogle.com/data" rel="noopener">The Quick, Draw! Dataset</a> by Google. Both are shared under <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>. The drawings here are scaled and lightly rounded, and otherwise as they were drawn. They were picked for being clear, and because the reader reads them right; <a href="../docs/accuracy/">How well it reads</a> has what it scores on drawings it had never seen.</p>
+      </section>
+    </main>
+    <!--site-footer:people-->
+  </body>
+</html>

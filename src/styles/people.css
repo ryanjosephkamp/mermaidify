@@ -1,0 +1,218 @@
+/* The people's page: a sheet with one large drawing, a grid of flowcharts, and a wall of doodles. */
+.people-page main {
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 0 var(--gutter) 72px;
+}
+.people-page h1 {
+  margin: 0 0 16px;
+  font: 700 clamp(2.4rem, 1.2rem + 4.2vw, 4.4rem) / 1.02 var(--hand);
+  letter-spacing: -0.035em;
+}
+.people-page h2 {
+  margin: 0 0 6px;
+  font: 700 clamp(1.5rem, 1.1rem + 1.4vw, 2.1rem) / 1.15 var(--hand);
+  letter-spacing: -0.022em;
+}
+.people-page section > p {
+  max-width: 62ch;
+  margin: 0 0 24px;
+  color: var(--ink-2);
+}
+.lead {
+  display: grid;
+  grid-template-columns: minmax(280px, 5fr) 8fr;
+  align-items: center;
+  gap: clamp(20px, 4vw, 64px);
+  min-height: min(680px, calc(100dvh - 90px));
+}
+.lead-words p {
+  max-width: 42ch;
+  margin: 0 0 24px;
+  color: var(--ink-2);
+  font-size: 1.08rem;
+}
+.lead-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lead-acts a {
+  text-decoration: none;
+}
+#lead {
+  display: block;
+  width: 100%;
+  height: min(620px, calc(100dvh - 130px));
+}
+.charts,
+.doodles,
+.credit-note {
+  padding-top: clamp(40px, 6vw, 76px);
+}
+.chart-grid,
+.doodle-wall {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chart-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 18px;
+}
+.chart {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.chart canvas {
+  display: block;
+  width: calc(100% - 28px);
+  height: 330px;
+  margin: 16px 14px 6px;
+  cursor: pointer;
+}
+.chart-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 10px 8px;
+}
+.chart-play {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.chart-play svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+.chart-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 620;
+  text-underline-offset: 3px;
+}
+.chart-foot input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+.chart-foot input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--ink) calc(var(--at, 0) * 100%), var(--line-strong) 0);
+}
+.chart-foot input::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--ink) calc(var(--at, 0) * 100%), var(--line-strong) 0);
+}
+.chart-foot input::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  appearance: none;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--wash);
+}
+.chart-foot input::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--wash);
+}
+.doodle-wall {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 6px;
+}
+.doodle-wall a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 4px 9px;
+  border-radius: var(--radius);
+  color: var(--ink-2);
+  font-size: 0.86rem;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+}
+.doodle-wall canvas {
+  width: 78px;
+  height: 78px;
+}
+.credit-note p {
+  max-width: 74ch;
+}
+.is-empty :is(.charts, .doodles, #lead, .lead-acts) {
+  display: none;
+}
+@media (hover: hover) {
+  .doodle-wall a:hover {
+    background: var(--wash);
+    color: var(--ink);
+  }
+  .chart-play:hover {
+    background: var(--surface-2);
+  }
+}
+@media (max-width: 860px) {
+  /* On a phone the flowcharts stand in one row, each a swipe from the next. */
+  .chart-grid {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: min(84vw, 350px);
+    gap: 12px;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 4px var(--gutter) 22px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--gutter);
+    scroll-snap-type: x mandatory;
+  }
+  .chart {
+    scroll-snap-align: start;
+  }
+  .lead {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding-top: 14px;
+  }
+  #lead {
+    height: min(440px, 56dvh);
+  }
+  .lead-words p {
+    margin-bottom: 14px;
+    font-size: 1.02rem;
+  }
+  .doodle-wall {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  }
+  .doodle-wall canvas {
+    width: 66px;
+    height: 66px;
+  }
+}

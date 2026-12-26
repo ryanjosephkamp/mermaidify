@@ -121,28 +121,59 @@ html:has(.draw-page) {
   display: none;
 }
 
+/* The empty sheet: a few words, and beside or under them a drawing that draws itself (src/app/welcome.ts). */
 .pad-hint {
   position: absolute;
-  left: calc((100% - var(--card)) / 2);
-  bottom: calc(150px + env(safe-area-inset-bottom));
-  width: min(92vw, 560px);
-  transform: translateX(-50%);
+  left: max(5vw, 40px);
+  top: calc(50% - 30px);
+  width: min(38vw, 430px);
+  transform: translateY(-50%);
   color: var(--ink-2);
-  text-align: center;
   pointer-events: none;
 }
 .pad-hint p {
-  margin: 0 0 12px;
-  font: 450 1.02rem/1.45 var(--font);
+  margin: 0 0 18px;
+  font: 450 1.06rem/1.5 var(--font);
 }
 .pad-hint .hint-lead {
-  margin-bottom: 8px;
+  margin-bottom: 14px;
   color: var(--ink);
-  font: 700 clamp(1.7rem, 1rem + 2.6vw, 2.7rem) / 1.12 var(--hand);
-  letter-spacing: -0.025em;
+  font: 700 clamp(2rem, 1rem + 2.5vw, 3.25rem) / 1.08 var(--hand);
+  letter-spacing: -0.028em;
+}
+.pad-hint .hint-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
 }
 .pad-hint .btn {
   pointer-events: auto;
+}
+@media (max-width: 1223px) {
+  .pad-hint {
+    left: 0;
+    right: 0;
+    top: calc(66px + env(safe-area-inset-top));
+    width: auto;
+    padding: 0 18px;
+    transform: none;
+    text-align: center;
+  }
+  .pad-hint p {
+    margin-bottom: 10px;
+    font-size: 0.98rem;
+  }
+  .pad-hint .hint-lead {
+    margin-bottom: 6px;
+    font-size: clamp(1.65rem, 1rem + 2.6vw, 2.5rem);
+  }
+  .pad-hint .hint-lead br:first-of-type {
+    display: none;
+  }
+  .pad-hint .hint-acts {
+    justify-content: center;
+  }
 }
 
 /* ─── small things that float ────────────────────────────────────────────── */
@@ -333,6 +364,7 @@ html:has(.draw-page) {
   touch-action: manipulation;
 }
 .tool svg {
+  flex: none;
   width: 23px;
   height: 23px;
 }
@@ -697,6 +729,31 @@ html:has(.draw-page) {
   color: var(--ink);
   box-shadow: inset 0 -2.5px 0 var(--accent);
 }
+/* With room for both, the code stands over the names, and there is nothing to choose between. */
+.is-both .tabs #tab-names {
+  display: none;
+}
+.is-both .tabs #tab-code {
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 1.06rem;
+  cursor: default;
+}
+.panel h2 {
+  margin: 16px 0 2px;
+  font: 620 1.06rem/1.3 var(--font);
+}
+.card:not(.is-both) .panel h2 {
+  display: none;
+}
+.panel[hidden],
+#panel-names:not(:has(.name-row, .status)) {
+  display: none;
+}
+.is-both #panel-names {
+  flex: 0 1 auto;
+  max-height: 56%;
+}
 .panel {
   display: flex;
   flex: 1 1 auto;
@@ -742,6 +799,10 @@ html:has(.draw-page) {
 }
 .code:focus {
   outline: none;
+}
+.code::placeholder {
+  color: var(--ink-3);
+  white-space: pre-wrap;
 }
 .code::selection {
   background: color-mix(in oklab, var(--accent) 26%, transparent);
@@ -991,14 +1052,21 @@ html:has(.draw-page) {
     height: 60px;
   }
   .rule {
-    margin: 0 3px;
+    margin: 0 2px;
   }
   .pens {
     flex: 1 1 auto;
     justify-content: space-around;
   }
+  .pen {
+    width: 30px;
+  }
+  .pen svg {
+    left: 1px;
+    width: 28px;
+  }
   .tool {
-    width: 42px;
+    width: 41px;
   }
   .tool.wide span {
     white-space: nowrap;
@@ -1019,9 +1087,15 @@ html:has(.draw-page) {
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .switch {
-    padding: 0 4px;
+  .tray .switch {
+    gap: 7px;
+    padding: 0 3px;
     font-size: 0.88rem;
+    white-space: nowrap;
+  }
+  .tray .tool.wide {
+    gap: 5px;
+    padding: 0 6px;
   }
   .menu {
     position: fixed;
@@ -1032,12 +1106,6 @@ html:has(.draw-page) {
     max-width: 440px;
     max-height: calc(100dvh - 230px);
     margin-inline: auto;
-  }
-  .pad-hint {
-    bottom: calc(196px + env(safe-area-inset-bottom));
-  }
-  .pad-hint p {
-    font-size: 0.98rem;
   }
 }
 /* A phone on its side: one low row. */
@@ -1088,7 +1156,10 @@ html:has(.draw-page) {
     height: calc(100dvh - 10px);
   }
   .pad-hint {
-    bottom: 96px;
+    top: 8px;
+  }
+  .pad-hint .hint-more {
+    display: none;
   }
   .pad-hint .hint-lead br {
     display: none;

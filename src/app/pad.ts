@@ -10,6 +10,7 @@ import type { Reading } from "../reader/recognize.ts";
 import { oneStrokeArrow } from "../reader/arrows.ts";
 import { cleanArrow, snap } from "../reader/snap.ts";
 import { inked, NIB } from "./brush.ts";
+import { createInk, lookNow } from "./look.ts";
 import { around, boxOf, boxPath, lassoed, moveStrokes, moved, nearest, snapAngle, still, withKin, type Move } from "./select.ts";
 
 export type Input = "pen" | "touch" | "mouse";
@@ -109,7 +110,6 @@ export interface PadEvents {
 }
 
 const MIN_SCALE = 0.1, MAX_SCALE = 4;
-const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 export function createPad(canvas: HTMLCanvasElement, on: PadEvents) {
   const ctx = canvas.getContext("2d")!;
@@ -150,22 +150,7 @@ export function createPad(canvas: HTMLCanvasElement, on: PadEvents) {
   }
   const tick = () => schedule(false);
   let look: Look | null = null;
-  const colors = (): Look =>
-    (look ??= {
-      ink: css("--ink"),
-      ink2: css("--ink-2"),
-      ink3: css("--ink-3"),
-      paper: css("--bg"),
-      card: css("--surface"),
-      wash: css("--wash"),
-      dots: css("--dots"),
-      accent: css("--accent"),
-      warning: css("--warning"),
-      error: css("--error"),
-      hand: css("--hand"),
-      mono: css("--mono"),
-      draw: Object.fromEntries(["ink", "green", "blue", "red", "amber"].map((k) => [k, css("--draw-" + k)])),
-    });
+  const colors = (): Look => (look ??= lookNow());
   function fit() {
     const r = canvas.getBoundingClientRect();
     dpr = Math.min(window.devicePixelRatio || 1, 4);
@@ -216,25 +201,7 @@ export function createPad(canvas: HTMLCanvasElement, on: PadEvents) {
     on.view(view);
     schedule();
   }
-  /** Each stroke laid out as ink, once for as long as it stays the same. */
-  const laid = new WeakMap<readonly Point[], Path2D>();
-  const nib = (p: readonly Point[]): Path2D => {
-    let path = laid.get(p);
-    if (!path) laid.set(p, (path = inked(p)));
-    return path;
-  };
-  /** Zoomed out, ink keeps a width that can be seen: this much is added around it. */
-  const swell = () => Math.max(0, Math.max(NIB / Math.sqrt(view.scale), 1.5 / view.scale) - NIB);
-  function lay(c: CanvasRenderingContext2D, p: readonly Point[], color: string, more = swell()) {
-    const path = nib(p);
-    c.fillStyle = color;
-    c.fill(path);
-    if (more > 0.05) {
-      c.strokeStyle = color;
-      c.lineWidth = more;
-      c.stroke(path);
-    }
-  }
+  const { swell, lay } = createInk(() => view.scale);
   function trace(p: readonly Point[], c: CanvasRenderingContext2D = ctx) {
     c.beginPath();
     c.moveTo(p[0][0], p[0][1]);

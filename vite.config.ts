@@ -7,13 +7,13 @@ import { about, footer, header, SITE, themeScript, type Page } from "./src/site/
 import { DOC_PAGES, docPage, docsIndex, movedScript } from "./src/site/docs.ts";
 import { benchFigures, measuredFigures } from "./scripts/figures.ts";
 
-/** Every page of the site: the Draw page, the embed page, the docs' index and each doc, the old How it works address, and the page shown for an unknown address. */
+/** Every page of the site: the Draw page, the people’s page, the embed page, the docs' index and each doc, the old How it works address, and the page shown for an unknown address. */
 function pages(): Record<string, string> {
   const docs = globSync("docs/*/index.html", { cwd: import.meta.dirname }).map((file) => file.split(/[\\/]/)[1]).sort();
   const listed = DOC_PAGES.map((p) => p.slug).sort();
   if (docs.join() !== listed.join()) throw new Error(`The docs folders (${docs.join(", ")}) and the docs list in src/site/docs.ts (${listed.join(", ")}) differ`);
   return Object.fromEntries(
-    [["draw", "index.html"], ["embed", "embed/index.html"], ["docs", "docs/index.html"], ["how", "how-it-works/index.html"], ["notfound", "404.html"], ...docs.map((slug) => [`docs-${slug}`, `docs/${slug}/index.html`])].map(
+    [["draw", "index.html"], ["people", "people/index.html"], ["embed", "embed/index.html"], ["docs", "docs/index.html"], ["how", "how-it-works/index.html"], ["notfound", "404.html"], ...docs.map((slug) => [`docs-${slug}`, `docs/${slug}/index.html`])].map(
       ([name, file]) => [name, resolve(import.meta.dirname, file)],
     ),
   );

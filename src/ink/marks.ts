@@ -3,8 +3,8 @@
  * or a drawing of a thing. The reader reads the shapes and lines with the marks set aside, and each mark then goes to
  * the shape it is in or the line it is beside; one that stands alone becomes a shape of its own.
  */
-import { bbox, dist, inside, lineDist, polyDist, type Box, type Point } from "../reader/geometry.ts";
-import { drawnZoom, recognize, type ReadOptions, type Reading, type ReadShape, type Stroke } from "../reader/recognize.ts";
+import { bbox, dist, inside, lineDist, pathLength, polyDist, type Box, type Point } from "../reader/geometry.ts";
+import { drawnZoom, recognize, type ReadOptions, type Reading, type ReadEdge, type ReadShape, type Stroke } from "../reader/recognize.ts";
 
 export interface InkStroke extends Stroke {
   id: number;
@@ -30,7 +30,7 @@ export interface InkReading extends Reading {
 }
 
 /** How far a line's name may be from the line, a thing's name from the thing, and a line's end from a bare word, in screen pixels. */
-const BESIDE = 46, CAPTION = 44, TOUCH = 34, MARGIN = 9;
+const BESIDE = 64, CAPTION = 44, TOUCH = 34, MARGIN = 9;
 
 const boxGap = (a: Box, b: Box) => Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.y0 - b.y1, b.y0 - a.y1, 0));
 /** How far a box is from a line: 0 when the line runs through it. */
@@ -94,13 +94,24 @@ export function readInk(strokes: readonly InkStroke[], marks: readonly Mark[], o
   let got = read([]);
   const first = got.r, loose = live.filter((m) => !holds(first, m));
   const things = loose.filter((m) => m.kind === "thing");
-  // A word a line ends at, where no shape is, is a shape too; one beside a thing is the thing's name, and one along a line the line's.
-  const left = first.unused.map((i) => strokes[plain[i]]).filter((s) => s && s.pts.length > 1);
+  // Lines reach the things first, so a word beside one of those lines is the line's name.
+  if (things.length) got = read(things);
+  // A word a line runs up to, where no shape is, is a shape too; one beside a thing is the thing's name, and one along a line the line's.
+  const left = got.r.unused.filter((i) => i < plain.length).map((i) => strokes[plain[i]]).filter((s) => s && s.pts.length > 1);
   const nearThing = (m: Mark) => things.map((t) => [boxGap(boxes.get(t)!, boxes.get(m)!), t] as const).filter(([d]) => d < reach(CAPTION)).sort((a, b) => a[0] - b[0])[0]?.[1];
   const words = loose.filter((m) => {
     if (m.kind !== "writing" || nearThing(m)) return false;
     const b = boxes.get(m)!, box: Point[] = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]];
-    return left.some((s) => [s.pts[0], s.pts[s.pts.length - 1]].some((p) => inside(p, box) || polyDist(p, box) < reach(TOUCH)));
+    return left.some((s) => {
+      const l = pathLength(s.pts), n = s.pts.length - 1, from = (p: Point, way: readonly Point[]) => way.find((q) => dist(p, q) > Math.min(l * 0.3, reach(40))) ?? way[way.length - 1];
+      return ([[s.pts[0], s.pts], [s.pts[n], [...s.pts].reverse()]] as const).some(([p, way]) => {
+        if (inside(p, box)) return true;
+        const d = polyDist(p, box);
+        if (d >= reach(TOUCH)) return false;
+        const q = from(p, way), k = dist(p, q) || 1, on: Point = [p[0] + ((p[0] - q[0]) / k) * d * 1.3, p[1] + ((p[1] - q[1]) / k) * d * 1.3];
+        return inside(on, box) || polyDist(on, box) < reach(MARGIN);
+      });
+    });
   });
   const spare = first.unused.map((i) => [plain[i], strokes[plain[i]].pts] as const);
   if (spare.length)
@@ -128,6 +139,7 @@ export function readInk(strokes: readonly InkStroke[], marks: readonly Mark[], o
     boxes.set(both, bbox(both.ids.flatMap((id) => strokes[at.get(id)!].pts)));
     to[id] = both;
   };
+  const beside: { d: number; e: ReadEdge; m: Mark }[] = [];
   for (const m of live) {
     if (placed.has(m)) continue;
     const b = boxes.get(m)!, n = holds(r, m);
@@ -145,11 +157,10 @@ export function readInk(strokes: readonly InkStroke[], marks: readonly Mark[], o
       join(written, own, m);
       continue;
     }
-    // Along a line: the nearest, unless the writing is the title of the group it is in.
+    // Along a line: the nearest with no name yet, unless the writing is the title of the group it is in.
     const g = r.groups.filter((x) => inside([b.cx, b.cy], x.poly)).sort((x, y) => x.bb.w * x.bb.h - y.bb.w * y.bb.h)[0];
-    const near = r.edges.map((e) => [boxToLine(b, e.pts), e] as const).sort((x, y) => x[0] - y[0])[0];
-    const top = g ? b.y0 - g.bb.y0 : Infinity;
-    if (near && near[0] < reach(BESIDE) && !(g && top < near[0])) join(written, near[1].id, m);
+    const along = r.edges.map((e) => [boxToLine(b, e.pts), e] as const).sort((x, y) => x[0] - y[0]), near = along[0], top = g ? b.y0 - g.bb.y0 : Infinity;
+    if (near && near[0] < reach(BESIDE) && !(g && top < near[0])) beside.push(...along.filter(([d]) => d < reach(BESIDE)).map(([d, e]) => ({ d, e, m })));
     else if (g && top < Math.max(reach(60), g.bb.h * 0.35)) join(written, g.id, m);
     else {
       const over = r.groups.find((x) => b.cx > x.bb.x0 && b.cx < x.bb.x1 && x.bb.y0 - b.y1 >= -4 && x.bb.y0 - b.y1 < reach(CAPTION));
@@ -157,6 +168,11 @@ export function readInk(strokes: readonly InkStroke[], marks: readonly Mark[], o
       else notes.push(m);
     }
   }
+  // Lines side by side, there and back, each take the writing nearest to it; what is left over joins the nearest line's name.
+  const named = new Set<Mark>();
+  beside.sort((x, y) => x.d - y.d);
+  for (const { e, m } of beside) if (!named.has(m) && !written[e.id]) (written[e.id] = m), named.add(m);
+  for (const { e, m } of beside) if (!named.has(m)) join(written, e.id, m), named.add(m);
   const back = (list: number[]) => [...new Set(list.flatMap((i) => (i < plain.length ? [plain[i]] : (rings.get(got.of(i)!)?.of ?? got.of(i)!.ids.map((id) => at.get(id)!)))))], ringOf = new Set([...rings.values()].flatMap((x) => x.of));
   return {
     ...r,

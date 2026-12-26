@@ -16,9 +16,9 @@
         <canvas id="pad" role="img" aria-label="Drawing area. Draw shapes and the lines that join them, and write or doodle in them. The Mermaid code can be typed instead."></canvas>
         <div class="diagram" id="diagram" aria-label="Diagram" role="group"></div>
         <div class="pad-hint" id="hint">
-          <p class="hint-lead">Draw a flowchart.<br />Write in it. Doodle in it.</p>
-          <p>It turns into a Mermaid diagram, right here on the page.</p>
-          <button class="btn" type="button" id="hint-example">Load the example</button>
+          <p class="hint-lead">Draw a flowchart. <br />Write in it. <br />Doodle in it.</p>
+          <p class="hint-more">It turns into a Mermaid diagram, right here on the page.</p>
+          <p class="hint-acts"><button class="btn" type="button" id="hint-example">Open this drawing</button><button class="btn btn-quiet" type="button" id="hint-again" hidden>Play it again</button></p>
         </div>
         <p class="pad-chip" id="pen-chip" hidden>
           <span>Pen draws; fingers move the drawing.</span>
@@ -173,12 +173,13 @@
           <label class="sr-only" for="code">Mermaid code. Edit it, or paste your own.</label>
           <div class="code-box">
             <pre class="code-colors" id="code-colors" aria-hidden="true"></pre>
-            <textarea class="code" id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+            <textarea class="code" id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" placeholder="The Mermaid code writes itself here as you draw. You can type or paste your own, too."></textarea>
           </div>
           <p class="err" id="mm-error" role="alert" hidden></p>
           <button class="btn" type="button" id="rebuild" hidden>Rebuild from the drawing</button>
         </div>
         <div class="panel" id="panel-names" role="tabpanel" aria-labelledby="tab-names" hidden>
+          <h2>Names</h2>
           <p class="note" id="names-note"></p>
           <div class="names" id="names"></div>
         </div>
@@ -189,7 +190,7 @@
               <option value="state">State diagram</option>
             </select>
           </label>
-          <label class="switch" id="pictures-row"><input type="checkbox" id="pictures" /><span>Put my doodles in the code</span></label>
+          <label class="switch" id="pictures-row" hidden><input type="checkbox" id="pictures" /><span>Put my doodles in the code</span></label>
           <div class="saves">
             <button class="btn" type="button" id="save-png" disabled>PNG</button>
             <button class="btn" type="button" id="save-svg" disabled>SVG</button>

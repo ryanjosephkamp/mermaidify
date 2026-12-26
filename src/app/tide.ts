@@ -26,10 +26,12 @@ export interface Twin {
   /** The shapes a line joins. */
   ends?: [string, string];
   bare: boolean;
+  /** Nothing outlines it in the diagram either: a drawing standing on its own. */
+  ghost: boolean;
   dash: boolean;
   thick: boolean;
 }
-interface Box4 {
+export interface Box4 {
   cx: number;
   cy: number;
   w: number;
@@ -65,13 +67,26 @@ export function turned(from: readonly Point[], to: readonly Point[]): Point[] {
 
 const ringOf = (p: readonly Point[], n: number): Point[] => resample([...p, p[0]], n + 1).slice(0, n);
 
-/** Pairs a drawing with the diagram on the page. The diagram is laid out already, whether it shows or not. */
-export function pair(m: InkReading, strokes: readonly DrawnStroke[], svg: SVGSVGElement, labels: (id: string) => string): Scene {
-  const vb = svg.viewBox.baseVal, root = svg.getScreenCTM()!.inverse(), all = strokes.length ? bbox(strokes.flatMap((s) => s.pts)) : bbox([[0, 0]]);
-  const ox = all.cx - vb.width / 2, oy = all.cy - vb.height / 2;
+/** Where a shape or a line of the diagram is, from the diagram's top left corner. */
+export interface Target {
+  /** The outline or the line, evenly; empty when there is only a picture. */
+  way: Point[];
+  picture?: Box4;
+  label: Twin["label"];
+}
+export interface Targets {
+  w: number;
+  h: number;
+  /** By shape or line id. */
+  at: Record<string, Target>;
+}
+
+/** Measures a diagram Mermaid drew. It is laid out already, whether it shows or not. */
+export function targets(m: InkReading, svg: SVGSVGElement, labels: (id: string) => string): Targets {
+  const vb = svg.viewBox.baseVal, root = svg.getScreenCTM()!.inverse();
   const place = (el: SVGGraphicsElement) => {
     const k = root.multiply(el.getScreenCTM()!);
-    return (x: number, y: number): Point => [k.a * x + k.c * y + k.e - vb.x + ox, k.b * x + k.d * y + k.f - vb.y + oy];
+    return (x: number, y: number): Point => [k.a * x + k.c * y + k.e - vb.x, k.b * x + k.d * y + k.f - vb.y];
   };
   const boxOf = (el: SVGGraphicsElement): Box4 => {
     const b = el.getBBox(), at = place(el), p = at(b.x, b.y), q = at(b.x + b.width, b.y + b.height);
@@ -87,13 +102,13 @@ export function pair(m: InkReading, strokes: readonly DrawnStroke[], svg: SVGSVG
   const geometry = (g: Element): SVGGeometryElement | null => {
     let best: SVGGeometryElement | null = null, most = 0;
     for (const el of g.querySelectorAll<SVGGeometryElement>("rect, polygon, circle, ellipse, path")) {
-      if (el.closest("foreignObject, .label, .cluster-label, .ink-icon, svg svg")) continue;
+      if (el.closest("foreignObject, .label, .cluster-label, svg svg")) continue;
       const b = el.getBBox(), area = (b.width + 1) * (b.height + 1);
       if (area > most * 1.02) [best, most] = [el, area];
     }
     return best;
   };
-  const text = (g: Element | null, words: string): Twin["label"] => {
+  const text = (g: Element | null | undefined, words: string): Twin["label"] => {
     const box = g?.querySelector<SVGGraphicsElement>("foreignObject") ?? null;
     if (!box || !words) return null;
     const b = boxOf(box), size = parseFloat(getComputedStyle(box.querySelector("p, span, div") ?? box).fontSize) || 15, range = document.createRange(), lines: string[] = [];
@@ -111,51 +126,64 @@ export function pair(m: InkReading, strokes: readonly DrawnStroke[], svg: SVGSVG
       }
     return { text: lines, at: [b.cx, b.cy], size };
   };
-  const byId = new Map(strokes.map((s) => [s.id, s])), of = (ids: readonly number[]) => ids.flatMap((id) => byId.get(id) ?? []), own = (idx: readonly number[]) => idx.flatMap((i) => strokes[i] ?? []);
-  const found = new Map<string, Element>();
-  for (const g of svg.querySelectorAll("g.node, g.rough-node, g.cluster, g.statediagram-cluster")) {
+  const found = new Map<string, Element>(), at: Record<string, Target> = {};
+  for (const g of svg.querySelectorAll("g.node, g.rough-node, g.icon-shape, g.image-shape, g.cluster, g.statediagram-cluster")) {
     const id = idOf(g);
     if (id && !found.has(id)) found.set(id, g);
   }
-  const down = m.direction === "TD" || m.direction === "BT", back = m.direction === "BT" || m.direction === "RL";
-  const rank = (p: Point) => {
-    const t = down ? (p[1] - all.y0) / (all.h || 1) : (p[0] - all.x0) / (all.w || 1);
-    return Math.max(0, Math.min(1, back ? 1 - t : t));
-  };
-  const twins: Twin[] = [], used = new Set<number>();
-  const inkOf = (id: string, to: Box4 | null) => {
-    const out: Twin["ink"] = [];
-    for (const [mark, stays] of [[m.written[id], false], [m.things[id], true]] as const) {
-      const s = mark ? of(mark.ids) : [];
-      if (!s.length || !to) continue;
-      for (const q of s) used.add(q.id);
-      const b = bbox(s.flatMap((q) => q.pts));
-      out.push({ strokes: s, box: { cx: b.cx, cy: b.cy, w: b.w, h: b.h }, to, stays });
-    }
-    return out;
-  };
-  for (const [list, kind] of [[m.groups, "group"], [m.nodes, "node"]] as const)
-    for (const n of list) {
-      const g = found.get(n.id), el = g && geometry(g), bare = m.bare.includes(n.id), mine = bare ? [] : own(n.strokes);
-      for (const s of mine) used.add(s.id);
-      const from = ringOf(n.poly, POINTS), icon = g?.querySelector<SVGGraphicsElement>(".ink-icon"), label = g ? text(g, labels(n.id)) : null;
-      const words = label ? { cx: label.at[0], cy: label.at[1], w: 0, h: label.size * 0.72 * label.text.length } : null;
-      twins.push({ id: n.id, kind, color: n.color, from, to: el ? turned(from, sampled(el, POINTS, true)) : from, rank: rank([n.bb.cx, n.bb.cy]), own: mine, ink: inkOf(n.id, icon ? boxOf(icon) : words), label, heads: 0, bare, dash: false, thick: false });
-      if (icon && twins[twins.length - 1].ink.length === 2) twins[twins.length - 1].ink[0].to = words!;
-    }
+  for (const n of [...m.groups, ...m.nodes]) {
+    const g = found.get(n.id);
+    if (!g) continue;
+    const el = geometry(g), pic = g.querySelector<SVGGraphicsElement>("svg, image");
+    at[n.id] = { way: el ? sampled(el, POINTS, true) : [], ...(pic ? { picture: boxOf(pic.querySelector<SVGGraphicsElement>("g") ?? pic) } : {}), label: text(g, labels(n.id)) };
+  }
   const taken = new Map<string, number>(), paths = [...svg.querySelectorAll<SVGPathElement>("path.flowchart-link, path.transition")];
   m.edges.forEach((e, k) => {
     const key = `L_${e.from}_${e.to}_`, nth = taken.get(key) ?? 0;
     taken.set(key, nth + 1);
-    const mine = own(e.strokes), like = paths.filter((p) => (p.getAttribute("data-id") ?? p.id).includes(key));
-    const el = like[nth] ?? (m.diagram === "state" && paths.length === m.edges.length ? paths[k] : undefined);
-    for (const s of mine) used.add(s.id);
-    const from = resample(e.pts, LINE), lab = el && [...svg.querySelectorAll("g.edgeLabel")].find((g) => g.querySelector(`[data-id="${el.getAttribute("data-id") ?? el.id}"]`)), words = labels(e.id);
-    const label = lab ? text(lab, words) : null;
-    twins.push({ id: e.id, kind: "edge", color: e.color, from, to: el ? sampled(el, LINE, false) : from, rank: rank(from[0]), own: mine, ink: inkOf(e.id, label ? { cx: label.at[0], cy: label.at[1], w: 0, h: label.size * 0.72 } : null), label, heads: e.both ? 2 : 1, ends: [e.from, e.to], bare: false, dash: e.style === "dotted", thick: e.style === "thick" });
+    const like = paths.filter((p) => (p.getAttribute("data-id") ?? p.id).includes(key)), el = like[nth] ?? (m.diagram === "state" && paths.length === m.edges.length ? paths[k] : undefined);
+    if (!el) return;
+    const words = labels(e.id), g = words ? [...svg.querySelectorAll("g.edgeLabel")].find((x) => x.querySelector(`[data-id="${el.getAttribute("data-id") ?? el.id}"]`)) : null;
+    at[e.id] = { way: sampled(el, LINE, false), label: text(g, words) };
   });
-  return { twins, rest: strokes.filter((s) => !used.has(s.id)), x: ox, y: oy, w: vb.width, h: vb.height };
+  return { w: vb.width, h: vb.height, at };
 }
+
+/** Pairs a drawing with a diagram's places, the diagram's middle on the drawing's. */
+export function join(m: InkReading, strokes: readonly DrawnStroke[], t: Targets): Scene {
+  const all = bbox(strokes.length ? strokes.flatMap((s) => s.pts) : [[0, 0]]), ox = all.cx - t.w / 2, oy = all.cy - t.h / 2;
+  const put = ([x, y]: Point): Point => [x + ox, y + oy], moved = (b: Box4): Box4 => ({ ...b, cx: b.cx + ox, cy: b.cy + oy });
+  const byId = new Map(strokes.map((s) => [s.id, s])), of = (ids: readonly number[]) => ids.flatMap((id) => byId.get(id) ?? []), own = (idx: readonly number[]) => idx.flatMap((i) => strokes[i] ?? []);
+  const down = m.direction === "TD" || m.direction === "BT", back = m.direction === "BT" || m.direction === "RL";
+  const rank = (p: Point) => {
+    const k = down ? (p[1] - all.y0) / (all.h || 1) : (p[0] - all.x0) / (all.w || 1);
+    return Math.max(0, Math.min(1, back ? 1 - k : k));
+  };
+  const twins: Twin[] = [], used = new Set<number>();
+  const inkOf = (mark: { ids: number[] } | undefined, to: Box4 | null, stays: boolean): Twin["ink"] => {
+    const s = mark ? of(mark.ids) : [];
+    if (!s.length || !to) return [];
+    for (const q of s) used.add(q.id);
+    const b = bbox(s.flatMap((q) => q.pts));
+    return [{ strokes: s, box: { cx: b.cx, cy: b.cy, w: b.w, h: b.h }, to, stays }];
+  };
+  const wordsAt = (l: Twin["label"]): Box4 | null => l && { cx: l.at[0], cy: l.at[1], w: 0, h: l.size * 0.72 * l.text.length };
+  for (const [list, kind] of [[m.groups, "group"], [m.nodes, "node"]] as const)
+    for (const n of list) {
+      const to = t.at[n.id], bare = m.bare.includes(n.id), mine = bare ? [] : own(n.strokes), from = ringOf(n.poly, POINTS), label = to?.label ? { ...to.label, at: put(to.label.at) } : null, thing = m.things[n.id];
+      for (const s of mine) used.add(s.id);
+      const middle = to?.way.length ? bbox(to.way.map(put)) : null, there = to?.picture ? moved(to.picture) : middle && { cx: middle.cx, cy: middle.cy, w: middle.w * 0.7, h: middle.h * 0.7 };
+      const ghost = bare && !to?.way.length, ring = to?.way.length ? to.way.map(put) : there ? ringOf(boxPoints(there), POINTS) : from;
+      twins.push({ id: n.id, kind, color: n.color, from, to: turned(from, ring), rank: rank([n.bb.cx, n.bb.cy]), own: mine, ink: [...inkOf(m.written[n.id], wordsAt(label), false), ...inkOf(thing, there, !!to?.picture)], label, heads: 0, bare, ghost, dash: false, thick: false });
+    }
+  for (const e of m.edges) {
+    const to = t.at[e.id], mine = own(e.strokes), from = resample(e.pts, LINE), label = to?.label ? { ...to.label, at: put(to.label.at) } : null;
+    for (const s of mine) used.add(s.id);
+    twins.push({ id: e.id, kind: "edge", color: e.color, from, to: to ? to.way.map(put) : from, rank: rank(from[0]), own: mine, ink: inkOf(m.written[e.id], wordsAt(label), false), label, heads: e.both ? 2 : 1, ends: [e.from, e.to], bare: false, ghost: false, dash: e.style === "dotted", thick: e.style === "thick" });
+  }
+  return { twins, rest: strokes.filter((s) => !used.has(s.id)), x: ox, y: oy, w: t.w, h: t.h };
+}
+const boxPoints = (b: Box4): Point[] => [[b.cx - b.w / 2, b.cy - b.h / 2], [b.cx + b.w / 2, b.cy - b.h / 2], [b.cx + b.w / 2, b.cy + b.h / 2], [b.cx - b.w / 2, b.cy + b.h / 2]];
 /** The shape's id in the code that a part of Mermaid's diagram belongs to. */
 export function idOf(g: Element): string | undefined {
   const raw = g.getAttribute("data-id") || g.id || "";
@@ -178,13 +206,21 @@ export function between(w: Twin, t: number): Point[] {
   });
 }
 
-/** Paints the scene `at()` of the way from the ink (0) to the diagram (1). */
-export function tideAct(scene: Scene, at: () => number, lay: (c: CanvasRenderingContext2D, p: readonly Point[], color: string) => void): Act {
+export interface TideOptions {
+  /** How much of the color of what is understood shows, from 0 to 1. */
+  wash?: () => number;
+  /** What is behind the drawing, when it is not the sheet. */
+  paper?: () => string;
+  /** Nothing takes over at the end, so the picture stays. */
+  stay?: boolean;
+}
+/** Paints the scene `at()` of the way from the ink (0) to the diagram (1), where the diagram itself takes over. */
+export function tideAct(scene: Scene, at: () => number, lay: (c: CanvasRenderingContext2D, p: readonly Point[], color: string) => void, options: TideOptions = {}): Act {
   const inks = new Map<string, string>();
   return {
     alone: true,
     paint(c: CanvasRenderingContext2D, L: Look, _view: View) {
-      const T = at(), out = 1 - span(T, DIAGRAM_FROM, 1), first = 1 - span(T, 0.02, 0.16);
+      const T = at(), out = options.stay ? 1 : 1 - span(T, DIAGRAM_FROM, 1), wash = options.wash?.() ?? 1, first = 1 - span(T, 0.02, 0.16);
       if (out <= 0) return;
       const inkOf = (k: string) => inks.get(k) ?? (inks.set(k, L.draw[k] || L.draw.ink), inks.get(k)!);
       inks.clear();
@@ -209,12 +245,13 @@ export function tideAct(scene: Scene, at: () => number, lay: (c: CanvasRendering
       for (const w of scene.twins) {
         const p = between(w, T), color = inkOf(w.color), k = along(T, w.rank, 0.5), show = w.kind === "edge" ? 1 - first : (1 - first) * (w.bare ? k : 1);
         if (w.kind !== "edge") {
-          c.globalAlpha = out * (w.kind === "group" ? 0.3 : 1) * (w.color === "ink" ? 1 : 0.16) * (w.bare ? k : 1);
+          if (w.ghost) continue;
+          c.globalAlpha = wash * out * (w.kind === "group" ? 0.3 : 1) * (w.color === "ink" ? 1 : 0.16) * (w.bare ? k : 1);
           c.fillStyle = w.color === "ink" ? L.wash : color;
           path(p, true);
           c.fill();
         } else if (first > 0) {
-          c.globalAlpha = 0.8 * first * out * (w.color === "ink" ? 1 : 0.2);
+          c.globalAlpha = wash * 0.8 * first * out * (w.color === "ink" ? 1 : 0.2);
           c.strokeStyle = w.color === "ink" ? L.wash : color;
           c.lineWidth = 12;
           path(p, false);
@@ -260,11 +297,17 @@ export function tideAct(scene: Scene, at: () => number, lay: (c: CanvasRendering
           const seen = w.ink.some((i) => !i.stays) ? gone : span(k, 0.35, 0.8);
           if (seen > 0) {
             c.globalAlpha = seen * out;
-            c.fillStyle = L.ink;
             c.font = `560 ${w.label.size}px ${L.hand}`;
             c.textAlign = "center";
             c.textBaseline = "middle";
             const mid = w.kind === "edge" ? w.label.at : [w.label.at[0] + (1 - k) * (bbox(w.from).cx - bbox(w.to).cx), w.label.at[1] + (1 - k) * (bbox(w.from).cy - bbox(w.to).cy)];
+            // A line's name sits in a gap in the line.
+            if (w.kind === "edge") {
+              const wide = Math.max(...w.label.text.map((line) => c.measureText(line).width)) + 8, tall = w.label.text.length * w.label.size * 1.5;
+              c.fillStyle = options.paper?.() ?? L.paper;
+              c.fillRect(mid[0] - wide / 2, mid[1] - tall / 2, wide, tall);
+            }
+            c.fillStyle = L.ink;
             w.label.text.forEach((line, j, all) => c.fillText(line, mid[0], mid[1] + (j - (all.length - 1) / 2) * w.label!.size * 1.5 + 0.5));
           }
         }
