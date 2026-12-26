@@ -1,10 +1,11 @@
 /**
- * A drawing as a file: its strokes, the names typed for its shapes and lines, whether it is read as a flowchart or a
+ * A drawing as a file: its strokes, what their writing says, the names typed for its shapes and lines, whether it is read as a flowchart or a
  * state diagram, and the Mermaid code as it stood. The same form is kept in this browser between visits, and "Save the
  * drawing" writes it out, so a drawing can be opened again later or kept as a test case: its code is the answer the
  * person accepted or fixed.
  */
 import type { Point } from "../reader/geometry.ts";
+import type { Mark } from "../ink/marks.ts";
 import type { DiagramKind, LineStyle, StateRole } from "../reader/recognize.ts";
 import type { ShapeKind } from "../reader/shapes.ts";
 import type { DrawnStroke, Input } from "./pad.ts";
@@ -24,6 +25,8 @@ export interface DrawingFile {
   diagram?: DiagramKind;
   /** What a person chose a shape to be in a state diagram, by shape id. */
   roles?: Record<string, StateRole>;
+  /** The writing and the drawings of things read in it, each by the places of its strokes in the list. */
+  marks?: (Omit<Mark, "ids"> & { of: number[] })[];
   mermaid: string;
   /** The code was edited by hand after the reading. */
   edited?: boolean;
@@ -55,7 +58,9 @@ export function toFile(
   lines: Record<string, LineStyle> = {},
   diagram: DiagramKind = "flowchart",
   roles: Record<string, StateRole> = {},
+  marks: readonly Mark[] = [],
 ): DrawingFile {
+  const place = new Map(strokes.map((s, i) => [s.id, i])), read = marks.map(({ ids, ...m }) => ({ ...m, sure: Math.round(m.sure * 100) / 100, of: ids.flatMap((id) => place.get(id) ?? []) })).filter((m) => m.of.length);
   return {
     format: FORMAT,
     version: 1,
@@ -66,6 +71,7 @@ export function toFile(
     ...(Object.keys(lines).length ? { lines } : {}),
     ...(diagram === "state" ? { diagram } : {}),
     ...(Object.keys(roles).length ? { roles } : {}),
+    ...(read.length ? { marks: read } : {}),
     mermaid,
     ...(edited ? { edited: true } : {}),
   };
@@ -111,10 +117,18 @@ export function fromFile(raw: unknown): { ok: true; file: DrawingFile } | { ok: 
   if (f.roles && typeof f.roles === "object")
     for (const [k, v] of Object.entries(f.roles as Record<string, unknown>))
       if (/^[A-Za-z0-9_]{1,12}$/.test(k) && ROLES.has(v as StateRole)) roles[k] = v as StateRole;
+  const marks: NonNullable<DrawingFile["marks"]> = [];
+  if (Array.isArray(f.marks))
+    for (const m of (f.marks as Record<string, unknown>[]).slice(0, 500)) {
+      if (!m || (m.kind !== "writing" && m.kind !== "thing") || typeof m.text !== "string" || !Array.isArray(m.of)) continue;
+      const of = m.of.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < strokes.length);
+      const others = Array.isArray(m.others) ? m.others.filter((x): x is string => typeof x === "string").slice(0, 6).map((x) => x.slice(0, 200)) : [];
+      if (of.length) marks.push({ kind: m.kind, text: m.text.slice(0, 200), others, sure: typeof m.sure === "number" && m.sure >= 0 && m.sure <= 1 ? m.sure : 0, of });
+    }
   const diagram: DiagramKind = f.diagram === "state" ? "state" : "flowchart";
   const mermaid = typeof f.mermaid === "string" ? f.mermaid.slice(0, MAX_TEXT) : "";
   const saved = typeof f.saved === "string" ? f.saved : "";
-  return { ok: true, file: { format: FORMAT, version: 1, saved, strokes, labels, shapes, lines, diagram, roles, mermaid, edited: f.edited === true } };
+  return { ok: true, file: { format: FORMAT, version: 1, saved, strokes, labels, shapes, lines, diagram, roles, ...(Array.isArray(f.marks) ? { marks } : {}), mermaid, edited: f.edited === true } };
 }
 
 const SLOT = "mermaidify.drawing.v1";

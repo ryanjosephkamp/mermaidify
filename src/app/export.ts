@@ -129,12 +129,9 @@ function dataUrl(url: string): Promise<string> {
   return p;
 }
 
-/** The site's two text faces as @font-face rules with the files inside, or nothing when they cannot be fetched. */
+/** The site's text face as @font-face rule with the file inside, or nothing when it cannot be fetched. */
 export async function embeddedFonts(base: URL): Promise<string> {
-  const faces: [string, string, string][] = [
-    ["Atkinson Hyperlegible Next", "assets/fonts/atkinson-hyperlegible-next.v1.woff2", "400 800"],
-    ["Atkinson Hyperlegible Mono", "assets/fonts/atkinson-hyperlegible-mono.v1.woff2", "400 700"],
-  ];
+  const faces: [string, string, string][] = [["Recursive", "assets/fonts/recursive.v1.woff2", "400 800"]];
   try {
     const urls = await Promise.all(faces.map(([, file]) => dataUrl(new URL(file, base).href)));
     return faces.map(([family, , weight], i) => `@font-face{font-family:"${family}";src:url(${urls[i]}) format("woff2");font-weight:${weight}}`).join("");

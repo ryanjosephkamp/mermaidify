@@ -1,0 +1,103 @@
+/*
+ * The site's looks after the first (Lagoon, which is tokens.css's :root), chosen in the Theme menu and kept in this
+ * browser. Fetched only by a visit that keeps or chooses one of them. Each is a paper, an ink, a wash, and an accent;
+ * tokens.css works out the rest. A change here is a new file name (v3).
+ */
+
+/* Meteor: cool paper, and lime. */
+:root[data-theme="meteor"] {
+  --ph: 268;
+  --pc: 0.007;
+  --ih: 266;
+  --wash: oklch(0.935 0.105 122);
+  --wash-line: oklch(0.6 0.15 128);
+  --accent: oklch(0.47 0.125 133);
+  --accent-soft: oklch(0.945 0.06 124);
+}
+/* Harbor: chart paper, and a clear blue. */
+:root[data-theme="harbor"] {
+  --ph: 250;
+  --pc: 0.013;
+  --ih: 262;
+  --ic: 0.07;
+  --wash: oklch(0.915 0.048 248);
+  --wash-line: oklch(0.6 0.13 254);
+  --accent: oklch(0.49 0.19 262);
+  --accent-soft: oklch(0.94 0.032 258);
+}
+/* Plum: lilac-gray paper, and violet. */
+:root[data-theme="plum"] {
+  --ph: 315;
+  --pc: 0.011;
+  --ih: 305;
+  --ic: 0.06;
+  --wash: oklch(0.915 0.052 318);
+  --wash-line: oklch(0.6 0.13 314);
+  --accent: oklch(0.47 0.2 305);
+  --accent-soft: oklch(0.945 0.033 312);
+}
+/* Ember: warm paper, and a kiln's orange. */
+:root[data-theme="ember"] {
+  --ph: 72;
+  --pc: 0.013;
+  --ih: 45;
+  --ic: 0.035;
+  --wash: oklch(0.925 0.062 74);
+  --wash-line: oklch(0.66 0.13 60);
+  --accent: oklch(0.525 0.17 38);
+  --accent-soft: oklch(0.945 0.035 50);
+}
+/* Graphite: a pencil and a gray eraser. */
+:root[data-theme="graphite"] {
+  --ph: 260;
+  --pc: 0.001;
+  --ih: 260;
+  --ic: 0.004;
+  --wash: oklch(0.905 0.004 260);
+  --wash-line: oklch(0.6 0.005 260);
+  --accent: oklch(0.29 0.006 260);
+  --accent-soft: oklch(0.935 0.003 260);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="meteor"] {
+    --ic: 0.01;
+    --wash: oklch(0.36 0.075 126);
+    --wash-line: oklch(0.74 0.15 124);
+    --accent: oklch(0.88 0.19 124);
+    --accent-ink: oklch(0.22 0.05 130);
+    --accent-soft: oklch(0.33 0.07 126);
+  }
+  :root[data-theme="harbor"] {
+    --ic: 0.014;
+    --wash: oklch(0.345 0.07 256);
+    --wash-line: oklch(0.69 0.11 254);
+    --accent: oklch(0.775 0.115 252);
+    --accent-ink: oklch(0.2 0.06 262);
+    --accent-soft: oklch(0.33 0.07 258);
+  }
+  :root[data-theme="plum"] {
+    --ic: 0.014;
+    --wash: oklch(0.35 0.075 314);
+    --wash-line: oklch(0.7 0.12 314);
+    --accent: oklch(0.8 0.125 308);
+    --accent-ink: oklch(0.21 0.07 306);
+    --accent-soft: oklch(0.33 0.08 310);
+  }
+  :root[data-theme="ember"] {
+    --pc: 0.009;
+    --ic: 0.014;
+    --wash: oklch(0.36 0.06 62);
+    --wash-line: oklch(0.72 0.12 62);
+    --accent: oklch(0.79 0.135 56);
+    --accent-ink: oklch(0.22 0.05 50);
+    --accent-soft: oklch(0.34 0.065 52);
+  }
+  :root[data-theme="graphite"] {
+    --ic: 0.003;
+    --wash: oklch(0.355 0.004 260);
+    --wash-line: oklch(0.7 0.005 260);
+    --accent: oklch(0.92 0.003 260);
+    --accent-ink: oklch(0.2 0.004 260);
+    --accent-soft: oklch(0.34 0.004 260);
+  }
+}

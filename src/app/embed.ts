@@ -24,7 +24,7 @@ async function show() {
   if (look && THEMES.slice(1).some((t) => t.id === look)) {
     document.documentElement.dataset.theme = look;
     if (!document.querySelector("link[data-site-looks]")) {
-      const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "../assets/site-looks.v1.css" });
+      const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "../assets/site-looks.v2.css" });
       link.dataset.siteLooks = "";
       await new Promise((done) => {
         link.onload = link.onerror = done;

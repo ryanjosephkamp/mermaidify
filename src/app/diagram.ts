@@ -40,6 +40,8 @@ const LOCKED = [...SECURE, "themeCSS", "themeVariables", "fontFamily", "altFontF
 /** The colors the diagram is drawn in, from the page's look. */
 export function palette() {
   return {
+    paper: token("--bg"),
+    wash: token("--wash"),
     surface: token("--surface"),
     surface2: token("--surface-2"),
     ink: token("--ink"),
@@ -51,7 +53,7 @@ export function palette() {
 }
 
 function configure(mermaid: Mermaid, look: Look) {
-  const c = palette(), font = getComputedStyle(document.documentElement).getPropertyValue("--font").trim();
+  const c = palette(), font = getComputedStyle(document.documentElement).getPropertyValue("--hand").trim();
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: "strict",
@@ -59,23 +61,31 @@ function configure(mermaid: Mermaid, look: Look) {
     look: look.handDrawn ? "handDrawn" : "classic",
     secure: look.locked ? LOCKED : SECURE,
     fontFamily: font,
-    flowchart: { curve: "basis", padding: 12 },
+    flowchart: { curve: "basis", padding: 14, nodeSpacing: 46, rankSpacing: 52 },
+    themeCSS: ".node rect, .node polygon, .node circle, .node path, .icon-shape path, .image-shape path { stroke-width: 1.7px; } .edgePaths path { stroke-width: 1.7px; } .nodeLabel, .edgeLabel, .cluster-label { font-weight: 560; } .icon-shape p, .image-shape p { background-color: transparent !important; }",
     themeVariables: {
       fontFamily: font,
-      fontSize: "15px",
-      background: c.surface,
-      primaryColor: c.accentSoft,
-      primaryBorderColor: c.accent,
+      fontSize: "16px",
+      background: c.paper,
+      primaryColor: c.wash,
+      primaryBorderColor: c.ink,
       primaryTextColor: c.ink,
-      lineColor: c.ink2,
+      lineColor: c.ink,
       textColor: c.ink,
-      clusterBkg: c.surface2,
+      clusterBkg: c.surface,
       clusterBorder: c.line,
       secondaryColor: c.surface2,
       tertiaryColor: c.surface,
-      edgeLabelBackground: c.surface,
+      edgeLabelBackground: c.paper,
     },
   });
+}
+
+/** A drawing that stands in a diagram as a picture of its own: what goes inside its SVG, and its size. */
+export interface Icon {
+  body: string;
+  width: number;
+  height: number;
 }
 
 let renders = 0;
@@ -84,13 +94,14 @@ export const cancelRenders = () => void renders++;
 export type Rendered = { ok: true; svg: string } | { ok: false; error: string } | { ok: false; stale: true };
 
 /** Draws Mermaid text as SVG. A newer call wins: an older one that finishes later reports itself stale. */
-export async function render(code: string, look: Look): Promise<Rendered> {
+export async function render(code: string, look: Look, icons?: Record<string, Icon>): Promise<Rendered> {
   const mine = ++renders;
   const mermaid = await loadMermaid();
   // Mermaid measures each label as it lays it out, so the page's font has to be there first.
-  await Promise.race([document.fonts.load('15px "Atkinson Hyperlegible Next"'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+  await Promise.race([document.fonts.load('560 16px "Recursive Hand"'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
   if (mine !== renders) return { ok: false, stale: true };
   configure(mermaid, look);
+  if (icons) mermaid.registerIconPacks([{ name: "ink", icons: { prefix: "ink", icons } }]);
   try {
     const { svg } = await mermaid.render("mmd-" + mine, code);
     return mine === renders ? { ok: true, svg } : { ok: false, stale: true };

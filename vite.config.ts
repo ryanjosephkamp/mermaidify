@@ -3,7 +3,7 @@ import { globSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
-import { footer, header, SITE, themeScript, type Page } from "./src/site/chrome.ts";
+import { about, footer, header, SITE, themeScript, type Page } from "./src/site/chrome.ts";
 import { DOC_PAGES, docPage, docsIndex, movedScript } from "./src/site/docs.ts";
 import { benchFigures, measuredFigures } from "./scripts/figures.ts";
 
@@ -42,12 +42,12 @@ function site(): Plugin {
           const url = SITE.url + dir;
           return [
             '<meta name="color-scheme" content="light dark" />',
-            '<meta name="theme-color" content="#04161d" />',
+            '<meta name="theme-color" content="#eef8fa" />',
             ...(notFound ? [] : [`<link rel="canonical" href="${url}" />`]),
             `<link rel="icon" href="${root}favicon.svg" type="image/svg+xml" />`,
             `<link rel="apple-touch-icon" href="${root}icon-192.png" />`,
             `<link rel="manifest" href="${root}manifest.webmanifest" />`,
-            `<link rel="preload" href="${root}assets/fonts/atkinson-hyperlegible-next.v1.woff2" as="font" type="font/woff2" crossorigin />`,
+            `<link rel="preload" href="${root}assets/fonts/recursive.v1.woff2" as="font" type="font/woff2" crossorigin />`,
             '<meta property="og:type" content="website" />',
             '<meta property="og:site_name" content="mermaidify" />',
             `<meta property="og:url" content="${url}" />`,
@@ -67,6 +67,7 @@ function site(): Plugin {
           .replace(/<!--root-->/g, root)
           .replace(/<!--site-head:(\w+)-->/, head)
           .replace(/<!--site-header:(\w+)-->/, (_, p) => header(root, page(p), here))
+          .replace("<!--about-->", () => about(root))
           .replace(/<!--site-footer:(\w+)-->/, () => footer(root));
         if (out.includes("<!--figure:")) {
           figures ??= { ...benchFigures(), ...measuredFigures() };
