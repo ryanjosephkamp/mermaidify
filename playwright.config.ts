@@ -14,6 +14,9 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}/`,
     trace: "retain-on-failure",
+    // The ink turns into its diagram at once, so each test looks at where it lands; motion.spec.ts watches the way.
+    contextOptions: { reducedMotion: "reduce" },
+    ...(process.env.CHROME ? { launchOptions: { executablePath: process.env.CHROME } } : {}),
   },
   projects: [
     { name: "phone", use: { ...devices["Pixel 7"], browserName: "chromium" } },

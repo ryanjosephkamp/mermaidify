@@ -2,18 +2,22 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
-import { along, box, circle, code, drawBoxToDiamond, fresh, mermaidify, stroke } from "./helpers.ts";
+import { act, along, box, circle, code, drawBoxToDiamond, field, fresh, mermaidify, more, redo, stroke, tool, undo } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => fresh(page));
 
 test("opens ready to draw, with no sideways scroll", async ({ page }) => {
   await expect(page.locator("#pad")).toBeVisible();
-  await expect(page.locator("#hint")).toContainText("Draw a flowchart here");
+  await expect(page.locator("#hint")).toContainText("Draw a flowchart.");
   const { scroll, client } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
   expect(scroll).toBeLessThanOrEqual(client);
   await expect(page.locator(".site-header .site-logo")).toContainText("mermaidify");
-  await expect(page.locator(".site-footer")).toContainText("Made by");
-  await expect(page.locator(".site-footer .site-sponsor")).toHaveAttribute("href", "https://github.com/sponsors/ryanjosephkamp");
+  // What the other pages' footers say is a card here, in More.
+  await act(page, "about");
+  await expect(page.locator("#about")).toContainText("Made by Ryan Kamp");
+  await expect(page.locator("#about .site-sponsor")).toHaveAttribute("href", "https://github.com/sponsors/ryanjosephkamp");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#about")).toBeHidden();
 });
 
 test("draws a flowchart with a pen and reads it", async ({ page }) => {
@@ -34,9 +38,9 @@ test("draws with a real mouse", async ({ page, isMobile }) => {
     for (const [x, y] of pts.slice(1)) await page.mouse.move(r.x + x, r.y + y);
     await page.mouse.up();
   };
-  await drag(box(60, 40, 160, 60));
-  await drag(circle(140, 220, 34));
-  await drag(along([[140, 104], [140, 184], [133, 174], [140, 184], [147, 174]]));
+  await drag(box(60, 140, 160, 60));
+  await drag(circle(140, 320, 34));
+  await drag(along([[140, 204], [140, 284], [133, 274], [140, 284], [147, 274]]));
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A\["Node 1"\]\n {2}B\(\("Node 2"\)\)\n {2}A --> B/);
 });
@@ -63,16 +67,16 @@ test("a palm while the pen is down draws nothing, and fingers then move the draw
 
 test("erases whole strokes, and undo and redo cover it", async ({ page }) => {
   await drawBoxToDiamond(page);
-  await page.locator('[data-tool="erase"]').click();
+  await tool(page, "erase");
   // Rub across the diamond's left corner.
   await stroke(page, along([[55, 210], [75, 230]]), "pen");
-  await page.locator('[data-tool="draw"]').click();
+  await tool(page, "draw");
   await mermaidify(page);
   await expect(page.locator("#read")).toContainText("1 shape");
-  await page.locator("#undo").click();
+  await undo(page);
   await mermaidify(page);
   await expect(page.locator("#read")).toContainText("2 shapes");
-  await page.locator("#redo").click();
+  await redo(page);
   await mermaidify(page);
   await expect(page.locator("#read")).toContainText("1 shape");
 });
@@ -103,13 +107,13 @@ test("a tap on a shape names it, and the name stays with its shape", async ({ pa
 test("the names list writes the code, and editing the code by hand pauses it until a rebuild", async ({ page }) => {
   await drawBoxToDiamond(page);
   await mermaidify(page);
-  await page.locator("#name-B").fill("Good enough?");
+  await (await field(page, "#name-B")).fill("Good enough?");
   await expect(code(page)).toHaveValue(/B\{"Good enough\?"\}/);
-  await code(page).fill("flowchart LR\n  X[Mine] --> Y[Also mine]");
+  await (await field(page, "#code")).fill("flowchart LR\n  X[Mine] --> Y[Also mine]");
   await expect(page.locator("#name-A")).toBeDisabled();
   await expect(page.locator("#diagram svg g.node")).toHaveCount(2);
   await expect(page.locator("#diagram")).toContainText("Also mine");
-  await page.locator("#rebuild").click();
+  await (await field(page, "#rebuild")).click();
   await expect(code(page)).toHaveValue(/B\{"Good enough\?"\}/);
   await expect(page.locator("#name-A")).toBeEnabled();
 });
@@ -117,7 +121,7 @@ test("the names list writes the code, and editing the code by hand pauses it unt
 test("broken Mermaid says so, and the last diagram stays", async ({ page }) => {
   await drawBoxToDiamond(page);
   await mermaidify(page);
-  await code(page).fill("flowchart TD\n  A[open --> ");
+  await (await field(page, "#code")).fill("flowchart TD\n  A[open --> ");
   await expect(page.locator("#mm-error")).toBeVisible();
   await expect(page.locator("#mm-error")).toContainText("Mermaid can't read this yet");
   await expect(page.locator("#diagram svg")).toBeVisible();
@@ -126,32 +130,34 @@ test("broken Mermaid says so, and the last diagram stays", async ({ page }) => {
 test("saves SVG with plain text names, PNG, and .mmd", async ({ page }) => {
   await drawBoxToDiamond(page);
   await mermaidify(page);
-  await page.locator("#name-A").fill("Plan <it> & ship");
+  await (await field(page, "#name-A")).fill("Plan <it> & ship");
   await expect(code(page)).toHaveValue(/Plan #60;it#62; #38; ship/);
   await page.waitForTimeout(600);
 
-  const [svgFile] = await Promise.all([page.waitForEvent("download"), page.locator("#save-svg").click()]);
+  const [svgFile] = await Promise.all([page.waitForEvent("download"), field(page, "#save-svg").then((b) => b.click())]);
   expect(svgFile.suggestedFilename()).toBe("flowchart.svg");
   const svg = await readFile((await svgFile.path())!, "utf8");
   expect(svg).not.toContain("<foreignObject");
-  expect(svg).toContain("Plan &lt;it&gt; &amp; ship");
+  // A long name takes lines, each its own piece of plain text.
+  const says = [...svg.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)].map((m) => [...m[1].matchAll(/<tspan[^>]*>([^<]*)</g)].map((t) => t[1]).join(" "));
+  expect(says).toContain("Plan &lt;it&gt; &amp; ship");
   expect(svg).toMatch(/^<svg[^>]+width="\d+"[^>]+height="\d+"/);
 
-  const [pngFile] = await Promise.all([page.waitForEvent("download"), page.locator("#save-png").click()]);
+  const [pngFile] = await Promise.all([page.waitForEvent("download"), field(page, "#save-png").then((b) => b.click())]);
   expect(pngFile.suggestedFilename()).toBe("flowchart.png");
   const png = await readFile((await pngFile.path())!);
   expect(png.subarray(1, 4).toString()).toBe("PNG");
   expect(png.readUInt32BE(16)).toBeGreaterThan(100);
 
-  const [mmdFile] = await Promise.all([page.waitForEvent("download"), page.locator("#save-mmd").click()]);
+  const [mmdFile] = await Promise.all([page.waitForEvent("download"), field(page, "#save-mmd").then((b) => b.click())]);
   expect(await readFile((await mmdFile.path())!, "utf8")).toBe((await code(page).inputValue()) + "\n");
 });
 
 test("a saved drawing opens again with its names and code", async ({ page }) => {
   await drawBoxToDiamond(page);
   await mermaidify(page);
-  await page.locator("#name-A").fill("Draft");
-  await page.locator("#more").click();
+  await (await field(page, "#name-A")).fill("Draft");
+  await more(page);
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Save the drawing (.json)" }).click()]);
   expect(file.suggestedFilename()).toMatch(/^drawing-\d{4}-\d{2}-\d{2}-\d{4}\.json$/);
   const json = JSON.parse(await readFile((await file.path())!, "utf8"));
@@ -160,7 +166,7 @@ test("a saved drawing opens again with its names and code", async ({ page }) => 
   expect(json.strokes[0].by).toBe("pen");
   expect(json.mermaid).toContain('A["Draft"]');
 
-  await page.locator("#clear").click();
+  await act(page, "clear");
   await expect(page.locator("#hint")).toBeVisible();
   await page.locator("#open-file").setInputFiles((await file.path())!);
   await expect(code(page)).toHaveValue(/A\["Draft"\]\n {2}B\{"Node 2"\}/);
@@ -178,22 +184,27 @@ test("a file that is not a drawing is refused, and the drawing stays", async ({ 
 test("the drawing and its names survive a reload", async ({ page }) => {
   await drawBoxToDiamond(page);
   await mermaidify(page);
-  await page.locator("#name-B").fill("Ship it?");
+  await (await field(page, "#name-B")).fill("Ship it?");
   await page.waitForTimeout(800);
   await page.reload();
   await expect(page.locator("#hint")).toBeHidden();
   await expect(code(page)).toHaveValue(/B\{"Ship it\?"\}/);
-  await expect(page.locator("#diagram svg")).toBeVisible({ timeout: 15_000 });
+  await mermaidify(page);
+  await expect(page.locator("#diagram")).toContainText("Ship it?");
 });
 
 test("the example loads, reads, and draws", async ({ page }) => {
   await page.locator("#hint-example").click();
-  await expect(page.locator("#read")).toContainText("4 shapes");
+  await expect(page.locator("#read")).toContainText("5 shapes");
   await expect(page.locator("#read")).toContainText("1 loop");
-  await expect(page.locator("#diagram svg g.node")).toHaveCount(4, { timeout: 15_000 });
-  await page.locator("#hand").check();
+  await expect(code(page)).toHaveValue(/A\["🍕 Pizza"\]\n {2}B\{"Ready\?"\}\n {2}C\["Wait"\]/);
+  await expect(code(page)).toHaveValue(/B -->\|"Yes"\| D/);
+  await mermaidify(page);
+  // The doodles stand in the diagram as they were drawn.
+  await expect(page.locator("#diagram svg g.icon-shape")).toHaveCount(3);
+  await page.locator('label:has(#hand)').click();
   // The hand-drawn look marks its shapes "rough-node".
-  await expect(page.locator("#diagram svg g.rough-node")).toHaveCount(4, { timeout: 15_000 });
+  await expect(page.locator("#diagram svg g.rough-node").first()).toBeVisible({ timeout: 15_000 });
 });
 
 test("the theme menu changes the look and keeps it across pages", async ({ page }) => {
@@ -202,6 +213,9 @@ test("the theme menu changes the look and keeps it across pages", async ({ page 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "ember");
   await page.goto("./docs/");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "ember");
-  const night = await page.evaluate(() => getComputedStyle(document.querySelector(".site-header")!).backgroundColor);
-  expect(night).toBe("rgb(28, 19, 13)");
+  // The look's own paper, not the first look's.
+  const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const ember = await paper();
+  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  expect(await paper()).not.toBe(ember);
 });

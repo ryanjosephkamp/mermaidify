@@ -111,7 +111,7 @@ export function stepRun(run: Run, dt: number, random: () => number = Math.random
 /** Where the work piles up most, if anywhere. */
 export const pinch = (run: Run): Place | null => run.places.filter((p) => p.kind === "step").sort((a, b) => b.waiting.length - a.waiting.length || b.busy - a.busy)[0] ?? null;
 
-export function createRunner(pad: Pad, stage: Stage, board: HTMLElement, button: HTMLButtonElement, name: (id: string) => string) {
+export function createRunner(pad: Pad, stage: Stage, board: HTMLElement, button: HTMLButtonElement, name: (id: string) => string, room: () => void) {
   let run: Run | null = null, act: Act | null = null, raf = 0, last = 0, told = 0;
   const paths = new Map<string, { p: readonly Point[]; at: number[] }>(), twin = (id: string): Twin | undefined => stage.scene?.twins.find((w) => w.id === id);
   const measured = (w: Twin) => {
@@ -129,7 +129,7 @@ export function createRunner(pad: Pad, stage: Stage, board: HTMLElement, button:
     const p = run && pinch(run);
     if (!run) return;
     const out = board.querySelector("output")!, waiting = p?.waiting.length ?? 0;
-    const busiest = p && run.clock > 4 && (waiting > 1 || p.busy > 0.5) ? `Busiest: <strong></strong>, ${Math.round(p.busy * 100)}% busy${waiting ? `, ${waiting} waiting` : ""}. Tap it to add a pair of hands.` : "Work comes in at the start and waits its turn at each shape.";
+    const busiest = p && run.clock > 4 && (waiting > 1 || p.busy > 0.5) ? `Busiest: <strong></strong>, ${Math.round(p.busy * 100)}% busy${waiting ? `, ${waiting} waiting` : ""}. Tap it to add a pair of hands.` : "It waits its turn at each shape.";
     out.innerHTML = busiest;
     const who = out.querySelector("strong");
     if (who) who.textContent = name(p!.id);
@@ -140,6 +140,7 @@ export function createRunner(pad: Pad, stage: Stage, board: HTMLElement, button:
     if (act) pad.play(act, false);
     run = act = null;
     board.hidden = true;
+    document.body.classList.remove("is-running");
     button.setAttribute("aria-pressed", "false");
   };
   function start() {
@@ -152,6 +153,8 @@ export function createRunner(pad: Pad, stage: Stage, board: HTMLElement, button:
     );
     if (!run.ways.length) return void (run = null);
     board.hidden = false;
+    document.body.classList.add("is-running");
+    room();
     button.setAttribute("aria-pressed", "true");
     act = {
       paint(c, L) {
@@ -221,7 +224,7 @@ export function createRunner(pad: Pad, stage: Stage, board: HTMLElement, button:
     raf = requestAnimationFrame(frame);
     tell();
   }
-  board.innerHTML = '<label>Work comes in <input type="range" min="0.15" max="2.2" step="0.05" value="0.7" aria-label="How often work comes in" /></label><output aria-live="off"></output><span class="run-done"></span>';
+  board.innerHTML = '<label><span>New work</span><input type="range" min="0.15" max="2.2" step="0.05" value="0.7" aria-label="How often work comes in" /></label><output aria-live="off"></output><span class="run-done"></span>';
   board.querySelector("input")!.addEventListener("input", (e) => {
     if (run) run.rate = +(e.target as HTMLInputElement).value;
   });

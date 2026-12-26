@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { along, box, circle, code, drawBoxToDiamond, fresh, mermaidify, stroke } from "./helpers.ts";
+import { act, along, box, circle, code, drawBoxToDiamond, field, fresh, mermaidify, more, stroke, tool, undo } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => fresh(page));
 
@@ -34,22 +34,22 @@ test("code edited by hand is never replaced without Rebuild", async ({ page }) =
   await drawBoxToDiamond(page);
   await mermaidify(page);
   const mine = "flowchart LR\n  X[Mine] --> Y[Also mine]";
-  await code(page).fill(mine);
+  await (await field(page, "#code")).fill(mine);
   await stroke(page, box(260, 300, 60, 40), "pen");
   // A tap on a shape, Mermaidify, Ctrl+Enter in the code box, and Save the drawing all keep it.
   await tap(page, 140, 70);
   await expect(code(page)).toHaveValue(mine);
-  await page.locator("#go").click();
+  await mermaidify(page);
   await expect(code(page)).toHaveValue(mine);
   await expect(page.locator("#read")).toContainText("Your own code is kept");
-  await code(page).press("Control+Enter");
+  await (await field(page, "#code")).press("Control+Enter");
   await expect(code(page)).toHaveValue(mine);
-  await page.locator("#more").click();
+  await more(page);
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Save the drawing (.json)" }).click()]);
   const json = JSON.parse(await readFile((await file.path())!, "utf8"));
   expect(json.mermaid).toBe(mine);
   expect(json.edited).toBe(true);
-  await page.locator("#rebuild").click();
+  await (await field(page, "#rebuild")).click();
   await expect(code(page)).toHaveValue(/A\["Node 1"\]/);
   await expect(page.locator("#name-A")).toBeEnabled();
 });
@@ -94,10 +94,10 @@ test("names follow shapes, not places: a group takes no name from a shape erased
   await stroke(page, box(60, 60, 120, 50), "pen");
   await stroke(page, box(60, 150, 120, 50), "pen");
   await mermaidify(page);
-  await page.locator("#name-A").fill("Login");
-  await page.locator('[data-tool="erase"]').click();
+  await (await field(page, "#name-A")).fill("Login");
+  await tool(page, "erase");
   await stroke(page, along([[55, 80], [65, 90]]), "pen");
-  await page.locator('[data-tool="draw"]').click();
+  await tool(page, "draw");
   await mermaidify(page);
   await expect(code(page)).not.toHaveValue(/Login/);
 });
@@ -105,7 +105,7 @@ test("names follow shapes, not places: a group takes no name from a shape erased
 test("a box drawn inside a named box leaves the name on the outer one", async ({ page }) => {
   await stroke(page, box(20, 20, 300, 200), "pen");
   await mermaidify(page);
-  await page.locator("#name-A").fill("Payments");
+  await (await field(page, "#name-A")).fill("Payments");
   await stroke(page, box(80, 80, 120, 50), "pen");
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/subgraph G1 \["Payments"\]\n {4}A\["Node 1"\]/);
@@ -114,15 +114,15 @@ test("a box drawn inside a named box leaves the name on the outer one", async ({
 test("the example starts fresh, and Clear then Undo brings the names back", async ({ page }) => {
   await drawBoxToDiamond(page);
   await mermaidify(page);
-  await page.locator("#name-A").fill("Login");
-  await page.locator("#clear").click();
-  await page.locator("#undo").click();
+  await (await field(page, "#name-A")).fill("Login");
+  await act(page, "clear");
+  await undo(page);
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A\["Login"\]/);
-  await page.locator("#more").click();
+  await more(page);
   await page.getByRole("menuitem", { name: "Load the example" }).click();
   await expect(code(page)).not.toHaveValue(/Login/);
-  await expect(code(page)).toHaveValue(/B\["Node 2"\]/);
+  await expect(code(page)).toHaveValue(/B\{"Ready\?"\}/);
 });
 
 test("a drawing too large to read quickly is refused; a large one opens", async ({ page }) => {
@@ -144,18 +144,18 @@ test("a drawing too large to read quickly is refused; a large one opens", async 
 test("emptying the code clears the diagram, even while one is being drawn", async ({ page }) => {
   await drawBoxToDiamond(page);
   await mermaidify(page);
-  await code(page).fill("flowchart TD\n  P[One] --> Q[Two] --> R[Three]");
-  await code(page).fill("");
+  await (await field(page, "#code")).fill("flowchart TD\n  P[One] --> Q[Two] --> R[Three]");
+  await (await field(page, "#code")).fill("");
   await page.waitForTimeout(1500);
   await expect(page.locator("#diagram svg")).toHaveCount(0);
   await expect(page.locator("#save-svg")).toBeDisabled();
 });
 
 test("a saved SVG keeps the diagram's text size and plain colors, groups included", async ({ page }) => {
-  await code(page).fill('flowchart TD\n  subgraph G ["Team"]\n    A["Plan"] --> B["Ship"]\n  end');
+  await (await field(page, "#code")).fill('flowchart TD\n  subgraph G ["Team"]\n    A["Plan"] --> B["Ship"]\n  end');
   await expect(page.locator("#diagram svg")).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(500);
-  const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#save-svg").click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), field(page, "#save-svg").then((b) => b.click())]);
   const svg = await readFile((await file.path())!, "utf8");
   const sizes = [...svg.matchAll(/<text[^>]* font-size="([\d.]+)"/g)].map((m) => Number(m[1]));
   expect(sizes.length).toBe(3);
@@ -176,7 +176,7 @@ test("the More menu hands focus back, and Escape closes it", async ({ page, isMo
   await page.locator("#more").focus();
   await page.keyboard.press("Escape");
   await expect(page.locator("#more-list")).toBeHidden();
-  await page.locator("#more").click();
+  await more(page);
   await page.getByRole("menuitem", { name: "Fit the drawing to the screen" }).click();
   await expect(page.locator("#more")).toBeFocused();
 });

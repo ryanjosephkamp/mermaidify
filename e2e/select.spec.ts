@@ -1,7 +1,7 @@
 /** Clearing in one press, the hint making way, choosing and moving strokes, adding shapes and templates, and aiming arrows. */
 import { expect, test, type Page } from "@playwright/test";
 
-import { along, arrowDown, box, code, fresh, mermaidify, stroke, type Pt } from "./helpers.ts";
+import { act, along, arrowDown, box, code, fresh, mermaidify, type Pt, stroke, tool, undo } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => fresh(page));
 
@@ -33,10 +33,10 @@ test("the hint makes way as soon as a stroke begins, before the pen lifts", asyn
 test("Clear empties the drawing in one press, and Undo brings it back", async ({ page }) => {
   await expect(page.locator("#clear")).toBeDisabled();
   await stroke(page, box(60, 40, 160, 60), "mouse");
-  await page.locator("#clear").click();
+  await act(page, "clear");
   await expect(page.locator("#hint")).toBeVisible();
   await expect(page.locator("#clear")).toBeDisabled();
-  await page.locator("#undo").click();
+  await undo(page);
   await expect(page.locator("#hint")).toBeHidden();
   await expect(page.locator("#clear")).toBeEnabled();
 });
@@ -46,8 +46,8 @@ test("a lasso over part of a box and its arrow takes both whole, and they move t
   await stroke(page, arrowDown(140, 104, 196), "mouse");
   await stroke(page, box(60, 200, 160, 60), "mouse");
   // The select tool, tapped again, offers the lasso.
-  await page.locator('button[data-tool="select"]').click();
-  await page.locator('button[data-tool="select"]').click();
+  await tool(page, "select");
+  await tool(page, "select");
   await page.locator('#tool-menu [data-kind="lasso"]').click();
   // Around the lower part of the top box and the top of the arrow only.
   await stroke(page, loop([[40, 80], [240, 80], [240, 130], [40, 130]]), "mouse");
@@ -56,18 +56,18 @@ test("a lasso over part of a box and its arrow takes both whole, and they move t
   await expect(bar.getByRole("button", { name: "Delete" })).toBeVisible();
   // Drag them 200 to the right: the box and the arrow go, the lower box stays, and the arrow no longer reaches it.
   await stroke(page, along([[140, 70], [340, 70]]), "mouse");
-  await page.locator('button[data-tool="draw"]').click();
+  await tool(page, "draw");
   await mermaidify(page);
   await expect(page.locator("#read")).toContainText("2 shapes");
   await expect(page.locator("#read")).toContainText("0 arrows");
-  await page.locator("#undo").click();
+  await undo(page);
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A --> B/);
 });
 
 test("copy and paste, duplicate, group, and delete act on the chosen strokes, and Undo takes each back", async ({ page }) => {
   await stroke(page, box(60, 40, 160, 60), "mouse");
-  await page.locator('button[data-tool="select"]').click();
+  await tool(page, "select");
   await stroke(page, [[61, 41]], "mouse");
   const bar = page.locator("#sel-bar");
   await bar.getByRole("button", { name: "Copy" }).click();
@@ -77,12 +77,12 @@ test("copy and paste, duplicate, group, and delete act on the chosen strokes, an
   expect(await strokeCount(page)).toBe(3);
   await bar.getByRole("button", { name: "Delete" }).click();
   expect(await strokeCount(page)).toBe(2);
-  await page.locator("#undo").click();
+  await undo(page);
   expect(await strokeCount(page)).toBe(3);
   // Two strokes grouped: a tap on one chooses both, and Delete takes both. A box dragged over both chooses them.
-  await stroke(page, along([[20, 20], [300, 200], [600, 400]]), "mouse");
+  await stroke(page, along([[20, 20], [300, 200], [600, 640]]), "mouse");
   await bar.getByRole("button", { name: "Group the chosen strokes" }).click();
-  await stroke(page, [[400, 400]], "mouse");
+  await stroke(page, [[400, 700]], "mouse");
   await stroke(page, [[61, 41]], "mouse");
   await bar.getByRole("button", { name: "Delete" }).click();
   expect(await strokeCount(page)).toBe(0);
@@ -92,10 +92,10 @@ test("Add puts a clean shape in the middle of the drawing, chosen, and a templat
   await page.locator("#add").click();
   await page.getByRole("menuitem", { name: "Diamond" }).click();
   await expect(page.locator("#sel-bar")).toBeVisible();
-  await expect(page.locator('button[data-tool="select"]')).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator('button[data-tool="select"]')).toHaveAttribute("aria-pressed", "true");
   await mermaidify(page);
   await expect(page.locator("#read")).toContainText("1 diamond");
-  await page.locator("#clear").click();
+  await act(page, "clear");
   await page.locator("#add").click();
   await page.getByRole("menuitem", { name: /A door/ }).click();
   await mermaidify(page);
@@ -130,11 +130,11 @@ test("nothing runs off the side at common phone widths, with either menu open", 
       await page.locator(id).click();
     }
     // The select tool's kinds, opened by tapping it again.
-    await page.locator('button[data-tool="select"]').click();
-    await page.locator('button[data-tool="select"]').click();
+    await tool(page, "select");
+    await tool(page, "select");
     await expect(page.locator("#tool-menu")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width} tool menu`).toBeLessThanOrEqual(width);
-    await page.locator('button[data-tool="draw"]').click();
+    await tool(page, "draw");
   }
 });
 
@@ -151,7 +151,7 @@ const firstPoint = (page: Page) => page.evaluate(() => JSON.parse(localStorage.g
 
 test("with Select, a palm that lands before the pen moves nothing, and the pen still works", async ({ page }) => {
   await stroke(page, box(60, 40, 160, 60), "mouse");
-  await page.locator('button[data-tool="select"]').click();
+  await tool(page, "select");
   await stroke(page, [[61, 41]], "mouse");
   await page.waitForTimeout(700);
   const before = await firstPoint(page);
@@ -168,7 +168,7 @@ test("with Select, a palm that lands before the pen moves nothing, and the pen s
 
 test("a select press cut off by Ctrl and a click's menu moves nothing afterward", async ({ page }) => {
   await stroke(page, box(60, 40, 160, 60), "mouse");
-  await page.locator('button[data-tool="select"]').click();
+  await tool(page, "select");
   await stroke(page, [[61, 41]], "mouse");
   await page.waitForTimeout(700);
   const before = await firstPoint(page);
@@ -183,10 +183,10 @@ test("a select press cut off by Ctrl and a click's menu moves nothing afterward"
 
 test("after Undo takes back a duplicate, the bar offers nothing for strokes that are gone", async ({ page }) => {
   await stroke(page, box(60, 40, 160, 60), "mouse");
-  await page.locator('button[data-tool="select"]').click();
+  await tool(page, "select");
   await stroke(page, [[61, 41]], "mouse");
   const bar = page.locator("#sel-bar");
   await bar.getByRole("button", { name: "Duplicate" }).click();
-  await page.locator("#undo").click();
+  await undo(page);
   await expect(bar.getByRole("button", { name: "Delete" })).toBeHidden();
 });

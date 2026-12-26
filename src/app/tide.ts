@@ -173,7 +173,7 @@ export function join(m: InkReading, strokes: readonly DrawnStroke[], t: Targets)
       const to = t.at[n.id], bare = m.bare.includes(n.id), mine = bare ? [] : own(n.strokes), from = ringOf(n.poly, POINTS), label = to?.label ? { ...to.label, at: put(to.label.at) } : null, thing = m.things[n.id];
       for (const s of mine) used.add(s.id);
       const middle = to?.way.length ? bbox(to.way.map(put)) : null, there = to?.picture ? moved(to.picture) : middle && { cx: middle.cx, cy: middle.cy, w: middle.w * 0.7, h: middle.h * 0.7 };
-      const ghost = bare && !to?.way.length, ring = to?.way.length ? to.way.map(put) : there ? ringOf(boxPoints(there), POINTS) : from;
+      const ghost = bare && (!!thing || !to?.way.length), ring = to?.way.length && !ghost ? to.way.map(put) : there ? ringOf(boxPoints(there), POINTS) : from;
       twins.push({ id: n.id, kind, color: n.color, from, to: turned(from, ring), rank: rank([n.bb.cx, n.bb.cy]), own: mine, ink: [...inkOf(m.written[n.id], wordsAt(label), false), ...inkOf(thing, there, !!to?.picture)], label, heads: 0, bare, ghost, dash: false, thick: false });
     }
   for (const e of m.edges) {

@@ -18,6 +18,12 @@ html:has(.draw-page) {
   position: absolute;
   inset: 0;
 }
+/* The card waits off the sheet's edge; the page does not grow to it. */
+main {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
 .draw-page svg {
   fill: none;
   stroke: currentColor;
@@ -90,6 +96,10 @@ html:has(.draw-page) {
   cursor: grabbing;
 }
 
+.draw-page[data-view="diagram"] .pad.is-over:not(:active) {
+  cursor: pointer;
+}
+
 /* The diagram, laid on the same sheet and moved by the same view as the ink. */
 .diagram {
   position: absolute;
@@ -112,10 +122,6 @@ html:has(.draw-page) {
   stroke: none;
   stroke-linecap: butt;
   stroke-linejoin: miter;
-}
-.diagram.is-shown :is(g.node, g.rough-node, g.cluster, g.statediagram-cluster, g.edgeLabel) {
-  pointer-events: all;
-  cursor: pointer;
 }
 .diagram .empty {
   display: none;
@@ -309,6 +315,44 @@ html:has(.draw-page) {
   font: 460 0.9rem/1.4 var(--font);
   text-align: center;
   text-wrap: balance;
+}
+/* While the diagram runs, how the run goes stands where the reading was. */
+.is-running .read {
+  display: none;
+}
+.run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 18px;
+  padding: 8px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink-2);
+  font: 460 0.9rem/1.4 var(--font);
+}
+.run label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-weight: 560;
+}
+.run input {
+  width: 120px;
+  height: 30px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.run strong {
+  color: var(--ink);
+}
+.run .run-done {
+  color: var(--ink);
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
 }
 .read:empty {
   visibility: hidden;
@@ -752,7 +796,7 @@ html:has(.draw-page) {
 }
 .is-both #panel-names {
   flex: 0 1 auto;
-  max-height: 56%;
+  max-height: 48%;
 }
 .panel {
   display: flex;
@@ -1152,9 +1196,6 @@ html:has(.draw-page) {
     bottom: 66px;
     max-height: calc(100dvh - 76px);
   }
-  .card {
-    height: calc(100dvh - 10px);
-  }
   .pad-hint {
     top: 8px;
   }
@@ -1163,6 +1204,63 @@ html:has(.draw-page) {
   }
   .pad-hint .hint-lead br {
     display: none;
+  }
+}
+
+/* There, the card comes in from the side, beside what it names. */
+@media (max-height: 480px) and (min-width: 540px) and (max-width: 999px) {
+  .card {
+    top: 0;
+    left: auto;
+    width: min(400px, 58vw);
+    height: auto;
+    margin: 0;
+    border-width: 0 0 0 1px;
+    z-index: 45;
+    border-radius: 22px 0 0 22px;
+    transform: translateX(102%);
+  }
+  #names-note {
+    display: none;
+  }
+  .card-head {
+    padding-block: 4px;
+  }
+  .card-foot {
+    padding-block: 8px;
+  }
+  .code-box {
+    min-height: 60px;
+  }
+  .draw-page.has-card .dock-wrap {
+    visibility: hidden;
+  }
+}
+@media (max-height: 480px) and (min-width: 540px) and (max-width: 690px) {
+  .dock {
+    gap: 4px;
+  }
+  .dock-side,
+  .tray {
+    padding: 0 2px;
+  }
+  .tool {
+    width: 33px;
+  }
+  .pen,
+  .pen svg {
+    width: 22px;
+  }
+  .rule {
+    margin: 0;
+  }
+  .go {
+    gap: 5px;
+    padding: 0 11px 0 9px;
+    font-size: 0.94rem;
+  }
+  .code-toggle {
+    padding: 0 11px;
   }
 }
 
@@ -1237,5 +1335,26 @@ html:has(.draw-page) {
 @media (prefers-reduced-motion: reduce) {
   .code-colors .is-new {
     background: none;
+  }
+}
+
+/* The narrowest phones: the same tools, closer together. */
+@media (max-width: 385px) {
+  .tray .tool {
+    width: 34px;
+  }
+  .tray .pen {
+    width: 25px;
+  }
+  .tray .pen svg {
+    left: 0;
+    width: 25px;
+  }
+  .tray .rule {
+    margin: 0;
+  }
+  .tray .switch span:last-child,
+  .tray .tool.wide {
+    font-size: 0.82rem;
   }
 }

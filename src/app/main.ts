@@ -352,11 +352,12 @@ function placeSelBar() {
   selBar.hidden = state.tool !== "select" || (!chosen && !clip);
   if (selBar.hidden) return;
   const w = selBar.offsetWidth, h = selBar.offsetHeight, W = canvas.clientWidth, H = canvas.clientHeight;
-  let x = W / 2 - w / 2, y = 8;
+  const top = insets().top - 4, foot = H - insets().bottom;
+  let x = W / 2 - w / 2, y = top;
   if (k) {
     x = (k.x0 + k.x1) / 2 - w / 2;
-    y = k.turn[1] - 16 - h >= 4 ? k.turn[1] - 16 - h : k.y1 + 14;
-    if (y + h > H - 4) y = Math.max(4, Math.min(H - h - 4, k.y0 + 4));
+    y = k.turn[1] - 16 - h >= top ? k.turn[1] - 16 - h : Math.max(top, k.y1 + 14);
+    if (y + h > foot) y = Math.max(top, Math.min(foot - h, k.y0 + 4));
   }
   selBar.style.left = canvas.offsetLeft + Math.max(4, Math.min(W - w - 4, x)) + "px";
   selBar.style.top = canvas.offsetTop + y + "px";
@@ -643,12 +644,9 @@ function read() {
   for (const [id, value] of Object.entries(labels)) remember(id, value);
   state.stale = false;
   $("go").dataset.stale = "false";
-  readLine(m);
-  if (state.edited) {
-    // First, so a short line under the drawing cuts what was read rather than this.
-    $("read").querySelector("span")!.insertAdjacentHTML("afterbegin", '<span class="kept">Your own code is kept; Rebuild from the drawing replaces it.</span> ');
-    persist();
-  } else writeCode();
+  sayRead(m);
+  if (state.edited) persist();
+  else writeCode();
   names();
   showRead();
   showNameTags();
@@ -716,6 +714,8 @@ async function mermaidify() {
   closeNameEditor(true);
   try {
     if ((state.stale || !state.reading) && !(await understand())) return;
+    if (!pad.overlaid) showRead();
+    if (state.edited && state.reading) sayRead(state.reading);
     await draw();
     if (shown) stage.show("diagram");
   } finally {
@@ -727,6 +727,12 @@ function tell(text: string) {
   const span = document.createElement("span");
   span.textContent = text;
   $("read").replaceChildren(span);
+}
+/** What was read, on the line under the drawing, after what became of code edited by hand. */
+function sayRead(m: InkReading) {
+  readLine(m);
+  // First, so a short line cuts what was read rather than this.
+  if (state.edited) $("read").querySelector("span")!.insertAdjacentHTML("afterbegin", '<span class="kept">Your own code is kept; Rebuild from the drawing replaces it.</span> ');
 }
 function readLine(m: InkReading) {
   const kinds: Record<string, number> = {};
@@ -1211,16 +1217,26 @@ async function draw() {
 /** No drawing: for a diagram whose code was only typed. */
 const EMPTY: InkReading = { diagram: "flowchart", direction: "TD", nodes: [], groups: [], edges: [], unused: [], loops: 0, ms: 0, written: {}, things: {}, notes: [], bare: [] };
 $("hand").addEventListener("change", draw);
-/** A tap on a shape in the diagram, or on a line or its name, opens its name there. */
-function tapDiagram(p: Point) {
+canvas.addEventListener("pointermove", (e) => {
+  if (stage.side !== "diagram" || e.pointerType === "touch" || e.buttons) return;
+  const r = canvas.getBoundingClientRect(), v = pad.view;
+  canvas.classList.toggle("is-over", !!atDiagram([(e.clientX - r.left - v.x) / v.scale, (e.clientY - r.top - v.y) / v.scale]));
+});
+/** The shape in the diagram at a point, or the line or the line's name. */
+function atDiagram(p: Point) {
   const m = state.reading, twins = stage.scene?.twins ?? [];
-  if (!m || stage.at < 0.5) return;
+  if (!m || stage.at < 0.5) return undefined;
   const all = [...m.nodes, ...m.groups, ...m.edges], reach = 14 / pad.view.scale;
   const boxed = twins.filter((w) => w.kind !== "edge" && (inside(p, w.to) || (w.label && Math.abs(p[0] - w.label.at[0]) < 60 && Math.abs(p[1] - w.label.at[1]) < 14))).sort((a, b) => Number(a.kind === "group") - Number(b.kind === "group"));
   const named = twins.find((w) => w.kind === "edge" && w.label && Math.abs(p[0] - w.label.at[0]) < 10 + w.label.size * 0.32 * Math.max(...w.label.text.map((t) => t.length)) && Math.abs(p[1] - w.label.at[1]) < 14);
   const line = twins.filter((w) => w.kind === "edge").map((w) => [lineDist(p, w.to), w] as const).sort((a, b) => a[0] - b[0])[0];
   const hit = named ?? (boxed[0]?.kind === "node" ? boxed[0] : line && line[0] < reach ? line[1] : boxed[0]), s = hit && all.find((x) => x.id === hit.id);
-  if (!s || ("role" in s && s.role === "dot")) return;
+  return s && "role" in s && s.role === "dot" ? undefined : s;
+}
+/** A tap on a shape in the diagram, or on a line or its name, opens its name there. */
+function tapDiagram(p: Point) {
+  const s = atDiagram(p);
+  if (!s) return;
   if (runner.on) return void runner.help(s.id);
   if ("role" in s && s.role === "choice") tell("A choice has no name in a state diagram: Mermaid draws it as a small diamond.");
   else openNameEditor(s);
@@ -1608,12 +1624,20 @@ const stage = createStage(pad, diagram, $<HTMLInputElement>("tide"), {
     runner.stop();
   },
 });
-const runner = createRunner(pad, stage, $("run-board"), $<HTMLButtonElement>("run"), (id) => nameNow(id) || id);
-const wide = matchMedia("(min-width: 1000px)"), card = $("result"), dockWrap = document.querySelector<HTMLElement>(".dock-wrap")!;
+const runner = createRunner(pad, stage, $("run-board"), $<HTMLButtonElement>("run"), (id) => nameNow(id) || id, () => {
+  layout();
+  stage.fit();
+});
+const wide = matchMedia("(min-width: 1000px)"), side = matchMedia("(min-width: 540px) and (max-width: 999px) and (max-height: 480px)"), card = $("result"), dockWrap = document.querySelector<HTMLElement>(".dock-wrap")!;
 /** What the header, the dock, and the card cover of the sheet, so a drawing fitted to the screen is clear of them. */
 function insets() {
-  const side = wide.matches && !document.body.classList.contains("no-card") && !isFull() ? 404 : 0;
-  return { left: 0, top: isFull() ? 8 : 64, right: side, bottom: dockWrap.offsetHeight + 6 };
+  const open = document.body.classList.contains("has-card") && !isFull(), foot = dockWrap.offsetHeight + (stage.side === "ink" && live ? 28 : 6);
+  return {
+    left: 0,
+    top: isFull() ? 8 : 64,
+    right: !open ? 0 : wide.matches ? 404 : side.matches ? card.offsetWidth : 0,
+    bottom: open && !wide.matches && !side.matches ? card.offsetHeight : foot,
+  };
 }
 /** The empty sheet's drawing plays beside the words on a wide sheet, and under them on a narrow one. */
 const welcome = createWelcome(
@@ -1629,6 +1653,11 @@ const welcome = createWelcome(
   },
 );
 const layout = () => pad.setInsets(insets());
+/** The room on the sheet changed, as when a phone turns or the card opens: the diagram fits what is left. */
+function refit() {
+  layout();
+  if (stage.side === "diagram") stage.fit();
+}
 /** The card stands beside the sheet on a wide screen, with the code over the names; on a narrow one it comes up over the sheet's foot, with a tab for each. */
 const tabs = [$("tab-code"), $("tab-names")], panels = [$("panel-code"), $("panel-names")];
 let tab = 0;
@@ -1655,7 +1684,7 @@ function setCard(on: boolean) {
   document.body.classList.toggle("has-card", on);
   $("card-toggle").setAttribute("aria-expanded", String(on));
   card.inert = !on;
-  layout();
+  refit();
 }
 $("card-toggle").addEventListener("click", () => {
   setCard(!document.body.classList.contains("has-card"));
@@ -1673,7 +1702,9 @@ card.addEventListener("keydown", (e) => {
 for (const m of [wide, both]) m.addEventListener("change", () => (setCard(wide.matches), showTab(tab)));
 setCard(wide.matches);
 showTab(0);
+side.addEventListener("change", refit);
 new ResizeObserver(layout).observe(dockWrap);
+new ResizeObserver(refit).observe(canvas);
 const about = $<HTMLDialogElement>("about");
 about.addEventListener("click", (e) => (e.target === about || (e.target as Element).closest(".about-close")) && about.close());
 const pictures = $<HTMLInputElement>("pictures");
@@ -1771,8 +1802,9 @@ function keepRoles(roles: Record<string, StateRole>) {
 let restoring = true, unkept = false;
 function persist() {
   if (restoring) return;
+  // The first change starts the wait, and later ones do not put it off, so a drawing being read is kept on time too.
+  if (!unkept) debounce("keep", keepNow, 500);
   unkept = true;
-  debounce("keep", keepNow, 500);
 }
 function keepNow() {
   if (!unkept) return;
@@ -1793,7 +1825,7 @@ document.addEventListener("visibilitychange", () => {
 
 // ─── keys ──────────────────────────────────────────────────────────────────
 document.addEventListener("keydown", (e) => {
-  const typing = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
+  const typing = (e.target as HTMLElement).closest("input:not([type=radio], [type=checkbox], [type=range]), textarea, select, [contenteditable]");
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key === "Enter") {
     e.preventDefault();
