@@ -49,7 +49,11 @@ export interface Run {
   next: number;
   done: number;
   took: number;
+  /** The minutes one of the run's own stands for, when a name gave a time. */
+  scale: number | null;
 }
+/** Minutes as a person says them: "40 s", "12 min", "3.5 h". */
+export const minutes = (m: number): string => (m < 1 ? `${Math.max(1, Math.round(m * 60))} s` : m < 90 ? `${m < 10 ? m.toFixed(1) : Math.round(m)} min` : `${(m / 60).toFixed(m < 600 ? 1 : 0)} h`);
 
 /** Sets a run up from shapes and lines. Times in the names set the pace: the middle one counts as one step's usual time. */
 export function createRun(nodes: readonly { id: string; name: string; choice: boolean }[], edges: readonly { id: string; from: string; to: string; length: number }[]): Run {
@@ -67,7 +71,7 @@ export function createRun(nodes: readonly { id: string; name: string; choice: bo
   for (const p of places) p.kind = !into.has(p) ? "start" : p.out.length ? "step" : "end";
   // A diagram that only goes round has no start of its own, so the first shape is one.
   if (places.length && !places.some((p) => p.kind === "start")) places[0].kind = "start";
-  return { places, ways, rate: 0.7, clock: 0, next: 0.05, done: 0, took: 0 };
+  return { places, ways, rate: 0.7, clock: 0, next: 0.05, done: 0, took: 0, scale: known.length ? usual / MINUTES : null };
 }
 
 export function stepRun(run: Run, dt: number, random: () => number = Math.random): void {
@@ -133,7 +137,7 @@ export function createRunner(pad: Pad, stage: Stage, board: HTMLElement, button:
     out.innerHTML = busiest;
     const who = out.querySelector("strong");
     if (who) who.textContent = name(p!.id);
-    board.querySelector(".run-done")!.textContent = `${run.done} done${run.done ? `, ${(run.took / run.done).toFixed(1)} min each` : ""}`;
+    board.querySelector(".run-done")!.textContent = `${run.done} done${run.done && run.scale ? `, ${minutes((run.took / run.done) * run.scale)} each` : ""}`;
   }
   const stop = () => {
     cancelAnimationFrame(raf);

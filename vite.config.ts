@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from "vite";
 
 import { about, footer, header, SITE, themeScript, type Page } from "./src/site/chrome.ts";
 import { DOC_PAGES, docPage, docsIndex, movedScript } from "./src/site/docs.ts";
-import { benchFigures, measuredFigures } from "./scripts/figures.ts";
+import { benchFigures, measuredFigures, namedFigures } from "./scripts/figures.ts";
 
 /** Every page of the site: the Draw page, the people’s page, the embed page, the docs' index and each doc, the old How it works address, and the page shown for an unknown address. */
 function pages(): Record<string, string> {
@@ -59,7 +59,7 @@ function site(): Plugin {
           ].join("\n    ");
         };
         // A page's header link is the current page on the page it names, and marked as current on the pages under it.
-        const here = dir === "" || dir === "docs/" ? "page" : "true";
+        const here = ["", "docs/", "people/"].includes(dir) ? "page" : "true";
         let out = slug ? docPage(html, slug) : html;
         out = out
           .replace("<!--docs-index-->", docsIndex)
@@ -70,7 +70,7 @@ function site(): Plugin {
           .replace("<!--about-->", () => about(root))
           .replace(/<!--site-footer:(\w+)-->/, () => footer(root));
         if (out.includes("<!--figure:")) {
-          figures ??= { ...benchFigures(), ...measuredFigures() };
+          figures ??= { ...benchFigures(), ...measuredFigures(), ...namedFigures() };
           out = out.replace(/<!--figure:([\w-]+)-->/g, (_, k) => figures![k] ?? `(missing figure ${k})`);
         }
         return out;

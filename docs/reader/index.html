@@ -14,7 +14,16 @@
       <div class="site-wrap page-body has-toc">
         <!--doc-toc-->
         <div class="doc">
-          <p>Each stroke arrives from the browser as a list of points, the same for a finger, a pen, or a mouse, with the zoom it was drawn at. The reader is a small module with no dependencies, and it works in five steps. A hand draws the same size on screen at any zoom, so the reader reads a drawing at the size it had on screen as it was drawn: a drawing made zoomed out to 25% reads as the same drawing made at 100%. Sizes on this page are in drawing units: a pixel on screen at the zoom the stroke was drawn at, which is a CSS pixel at 100%. A drawing made at several zooms is read at the zoom most of its strokes were drawn at.</p>
+          <p>Each stroke arrives from the browser as a list of points, the same for a finger, a pen, or a mouse, with the zoom it was drawn at. First it is settled which strokes are writing and which draw a thing. Those are set aside, and the rest go to the shape reader, a small module with no dependencies, which works in five steps. Then each word and each thing goes back to the shape or the line it belongs to. A hand draws the same size on screen at any zoom, so the reader reads a drawing at the size it had on screen as it was drawn: a drawing made zoomed out to 25% reads as the same drawing made at 100%. Sizes on this page are in drawing units: a pixel on screen at the zoom the stroke was drawn at, which is a CSS pixel at 100%. A drawing made at several zooms is read at the zoom most of its strokes were drawn at.</p>
+
+          <h2 id="words-and-things">Words and things</h2>
+          <p>Three small neural networks run in the page, off its main thread, in about a tenth of a second for a whole drawing. They have 3.2 million numbers in all, 3.3 MB, and learned from ink people drew and gave away. None of them sees a picture: each gets the strokes, in the order they were drawn.</p>
+          <ul>
+            <li><strong>Which strokes are which.</strong> The first looks at all the strokes together, with where each one lies among the others, and says whether each is an outline, a line, writing, or part of a drawing of a thing. A short bar can be a dash, a letter's cross, or a wheel's spoke; what is around it tells.</li>
+            <li><strong>What the writing says.</strong> Strokes of writing near each other are put in rows. The second network reads each row from left to right and gives, for each small step along it, how likely each letter is. A search then finds the text that fits both the ink and a list of 39,293 common words best. Words outside the list can still win when the ink is clear. The runners-up are what a tap on a name offers.</li>
+            <li><strong>What a doodle shows.</strong> The third names it as one of <!--figure:things--> things, with the next best guesses. The code gets its name, with an emoji where there is one: <code>A["🍕 Pizza"]</code>.</li>
+          </ul>
+          <p>Writing inside a shape names that shape, and writing beside a line names that line. A thing inside a shape is its picture; one that stands alone becomes a shape of its own, as does a word that a line points to. On the page, the doodle itself stands in the diagram. <strong>Put my doodles in the code</strong> writes it into the Mermaid as a small picture, for places that allow one.</p>
 
           <h2 id="closed-or-open">1. Closed or open</h2>
           <p>A stroke whose end comes back to its start, overshoot allowed, is a shape. Open strokes that meet end to end and close up, like a box drawn in four lines, are joined into one shape first. A shape and a line drawn in one stroke, either one first, are both read, and so are two shapes with the line between them: each shape is a loop that closes where the line meets it, and the line is the rest.</p>
@@ -36,7 +45,7 @@
           </ul>
 
           <h2 id="mermaid">5. Mermaid</h2>
-          <p>The direction, top to bottom or left to right, comes from how the arrows run. Shapes get letters and first names ("Node 1", "Node 2") in reading order, and the inks become Mermaid styles.</p>
+          <p>The direction, top to bottom or left to right, comes from how the arrows run. Shapes get letters in reading order, and those with nothing written in them get first names ("Node 1", "Node 2"), and the inks become Mermaid styles.</p>
 
           <!--doc-pager-->
         </div>

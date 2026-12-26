@@ -159,7 +159,7 @@ main {
 @media (max-width: 1223px) {
   .pad-hint {
     left: 0;
-    right: 0;
+    right: var(--card);
     top: calc(66px + env(safe-area-inset-top));
     width: auto;
     padding: 0 18px;
@@ -1044,11 +1044,9 @@ main {
   color: var(--ink);
 }
 
-/* On a phone: the big button in the thumb's reach, undo and the code beside it, and the pens along the foot. */
-@media (max-width: 760px) {
-  .draw-page {
-    --edge: 10px;
-  }
+/* On a phone, or wherever the tools do not fit in one row beside the card: the big button in the thumb's reach, undo and
+   the code beside it, and the pens along the foot. */
+@media (max-width: 760px), (max-width: 939px) and (min-height: 481px), (min-width: 1000px) and (max-width: 1259px) and (min-height: 481px) {
   .dock-wrap {
     gap: 6px;
   }
@@ -1140,6 +1138,11 @@ main {
   .tray .tool.wide {
     gap: 5px;
     padding: 0 6px;
+  }
+}
+@media (max-width: 760px) {
+  .draw-page {
+    --edge: 10px;
   }
   .menu {
     position: fixed;
@@ -1234,6 +1237,11 @@ main {
   }
   .draw-page.has-card .dock-wrap {
     visibility: hidden;
+  }
+}
+@media (max-height: 480px) and (min-width: 1000px) and (max-width: 1060px) {
+  .dock {
+    gap: 5px;
   }
 }
 @media (max-height: 480px) and (min-width: 540px) and (max-width: 690px) {

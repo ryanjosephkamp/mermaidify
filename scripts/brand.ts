@@ -4,20 +4,23 @@
  *
  *   node scripts/brand.ts
  *
- * It needs the Chromium that Playwright uses (npx playwright install chromium).
+ * It needs the Chromium that Playwright uses (npx playwright install chromium), or another named in CHROME.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { chromium } from "@playwright/test";
 
+import { openScene, type Packed } from "../src/app/scenes.ts";
+import { bbox } from "../src/reader/geometry.ts";
+
 const root = join(import.meta.dirname, "..");
 const mark = readFileSync(join(root, "public/favicon.svg"), "utf8");
-const font = (file: string) => readFileSync(join(root, "public/assets/fonts", file)).toString("base64");
-const faces = `@font-face{font-family:A;src:url(data:font/woff2;base64,${font("atkinson-hyperlegible-next.v1.woff2")}) format("woff2");font-weight:400 800}
-@font-face{font-family:M;src:url(data:font/woff2;base64,${font("atkinson-hyperlegible-mono.v1.woff2")}) format("woff2");font-weight:400 700}`;
+const face = `@font-face{font-family:Hand;src:url(data:font/woff2;base64,${readFileSync(join(root, "public/assets/fonts/recursive.v1.woff2")).toString("base64")}) format("woff2");font-weight:400 800;font-variation-settings:"CASL" 1}`;
+// The first look's paper, ink, and wash (src/styles/tokens.css).
+const PAPER = "#eef8fa", INK = "#062333", WASH = "#b7f0ed", DOTS = "#b6cccf";
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage({ deviceScaleFactor: 1 });
 
 async function icon(size: number, file: string, maskable = false) {
@@ -35,36 +38,42 @@ await icon(192, "icon-192.png");
 await icon(512, "icon-512.png");
 await icon(512, "icon-maskable-512.png", true);
 
-// The link preview: the mark and the name on the night, and a sketch beside the flowchart it becomes.
+// The link preview: the name beside a drawing somebody might make, and the diagram it turns into.
+const { scene, strokes } = openScene(JSON.parse(readFileSync(join(root, "public/people/first.v1.json"), "utf8")) as Packed);
+type P = readonly (readonly [number, number])[];
+const path = (p: P, closed = false) => `<path d="M${p.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}${closed ? "Z" : ""}"/>`;
+/** A group fitted to a box on the picture. */
+const fitted = (inner: string, all: P, x: number, y: number, w: number, h: number) => {
+  const b = bbox(all.map(([a, c]) => [a, c])), k = Math.min(w / b.w, h / b.h);
+  return `<g transform="translate(${x + (w - b.w * k) / 2 - b.x0 * k} ${y + (h - b.h * k) / 2 - b.y0 * k}) scale(${k})">${inner}</g>`;
+};
+const ink = `<g stroke-width="2.6">${strokes.map((s) => path(s.pts)).join("")}</g>`;
+const head = (p: P) => {
+  const [x, y] = p[p.length - 1], [a, b] = p[Math.max(0, p.length - 4)], l = Math.hypot(x - a, y - b) || 1, u = (x - a) / l, v = (y - b) / l;
+  return `<path d="M${x} ${y}L${x - 10 * u + 5 * v} ${y - 10 * v - 5 * u}L${x - 10 * u - 5 * v} ${y - 10 * v + 5 * u}Z" fill="${INK}"/>`;
+};
+const words = (l: { text: string[]; at: readonly [number, number]; size: number } | null, paper: boolean) =>
+  l ? l.text.map((t, i) => `<text x="${l.at[0]}" y="${l.at[1] + l.size * (0.35 + 1.3 * (i - (l.text.length - 1) / 2))}" font-size="${l.size}"${paper ? ` paint-order="stroke" stroke="${PAPER}" stroke-width="7"` : ""}>${t}</text>`).join("") : "";
+const moved = (w: (typeof scene.twins)[number]) =>
+  w.ink.filter((m) => m.stays).map((m) => {
+    const k = Math.min(m.to.w / m.box.w, m.to.h / m.box.h);
+    return `<g stroke-width="${1.9 / k}" transform="translate(${m.to.cx - m.box.cx * k} ${m.to.cy - m.box.cy * k}) scale(${k})">${m.strokes.map((s) => path(s.pts)).join("")}</g>`;
+  });
+const diagram = [...scene.twins].sort((a, b) => Number(b.kind === "edge") - Number(a.kind === "edge")).map((w) => (w.kind === "edge" ? path(w.to) + head(w.to) : (w.ghost ? "" : `<g fill="${WASH}">${path(w.to, true)}</g>`) + moved(w).join("")) + `<g fill="${INK}" stroke="none">${words(w.label, w.kind === "edge")}</g>`).join("");
+const all: P = scene.twins.flatMap((w) => [...w.to, ...(w.label ? [[w.label.at[0], w.label.at[1] + 10] as const] : []), ...w.ink.filter((m) => m.stays).flatMap((m) => [[m.to.cx - m.to.w / 2, m.to.cy - m.to.h / 2] as const, [m.to.cx + m.to.w / 2, m.to.cy + m.to.h / 2] as const])]);
+
 await page.setViewportSize({ width: 1200, height: 630 });
-await page.setContent(`<style>${faces}
+await page.setContent(`<style>${face}
 html,body{margin:0}
-.og{box-sizing:border-box;width:1200px;height:630px;padding:72px 80px;background:#04161d;color:#ecf5f7;font-family:A;display:grid;grid-template-columns:1fr 430px;gap:48px;align-items:center}
-.brand{display:flex;align-items:center;gap:20px;font-size:64px;font-weight:800;letter-spacing:-0.03em}
-.brand svg{width:84px;height:84px}
-h1{margin:36px 0 0;font-size:42px;line-height:1.12;font-weight:750;letter-spacing:-0.02em;text-wrap:balance}
-p{margin:22px 0 0;color:#a6bcc3;font-size:26px;line-height:1.4}
-.art{width:430px;height:470px}
+.og{position:relative;width:1200px;height:630px;background:${PAPER} radial-gradient(${DOTS} 1.3px,transparent 1.6px) 0 0/26px 26px;color:${INK};font-family:Hand}
+.brand{position:absolute;left:72px;top:64px;display:flex;align-items:center;gap:16px;font-size:40px;font-weight:700;letter-spacing:-0.02em}
+.brand svg{width:64px;height:64px}
+h1{position:absolute;left:72px;bottom:64px;width:520px;margin:0;font-size:88px;line-height:1;font-weight:750;letter-spacing:-0.04em}
+.art{position:absolute;inset:0}
 </style>
-<div class="og"><div><div class="brand">${mark}<span>mermaidify</span></div><h1>Sketch a flowchart. Get Mermaid.</h1><p>With a finger, a pen, or a mouse, in your browser.</p></div>
-<svg class="art" viewBox="0 0 430 470" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <g stroke="#ecf5f7" stroke-width="3.2" opacity="0.92">
-    <path d="M60 41 161 38.5l2 54.5-106 1.5 1-49"/>
-    <path d="M110 96c1 18 0 34-1 52M100 136l9 13 9-12"/>
-    <path d="M110 160 168 210 110 262 52 210Z"/>
-    <path d="M110 266c0 20 1 38 0 56M101 310l9 12 9-12"/>
-    <circle cx="110" cy="356" r="30"/><circle cx="110" cy="356" r="18"/>
-  </g>
-  <path d="M196 210h40M226 198l12 12-12 12" stroke="#5fd6e6" stroke-width="3.5"/>
-  <g font-family="A" font-size="17" font-weight="600" text-anchor="middle">
-    <rect x="270" y="40" width="140" height="52" rx="4" fill="#123845" stroke="#5fd6e6" stroke-width="2"/><text x="340" y="72" fill="#ecf5f7">Write the draft</text>
-    <path d="M340 92v58" stroke="#a6bcc3" stroke-width="2"/><path d="M334 142l6 8 6-8" stroke="#a6bcc3" stroke-width="2"/>
-    <path d="M340 154 404 210 340 266 276 210Z" fill="#123845" stroke="#5fd6e6" stroke-width="2"/><text x="340" y="216" fill="#ecf5f7">Good enough?</text>
-    <path d="M340 266v52" stroke="#a6bcc3" stroke-width="2"/><path d="M334 310l6 8 6-8" stroke="#a6bcc3" stroke-width="2"/>
-    <circle cx="340" cy="356" r="32" fill="#123845" stroke="#5fd6e6" stroke-width="2"/><circle cx="340" cy="356" r="25" stroke="#5fd6e6" stroke-width="2"/><text x="340" y="362" fill="#ecf5f7">Ship</text>
-  </g>
-  <g font-family="M" font-size="15" fill="#a6bcc3"><text x="270" y="430">flowchart TD</text><text x="270" y="452">  A --&gt; B --&gt; C</text></g>
-</svg></div>`);
+<div class="og"><svg class="art" viewBox="0 0 1200 630" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" font-family="Hand" font-weight="600" text-anchor="middle">
+${fitted(ink, strokes.flatMap((s) => s.pts), 580, 50, 270, 530)}${fitted(diagram, all, 890, 50, 250, 530)}
+</svg><div class="brand">${mark}<span>mermaidify</span></div><h1>Draw it. It’s a diagram.</h1></div>`);
 await page.evaluate(() => document.fonts.ready);
 await page.screenshot({ path: join(root, "public/og.png") });
 await browser.close();

@@ -1,13 +1,14 @@
 /**
  * Scores the reader on drawings people made with the names written in: from Google's Didi set (see test/didi/README.md).
  *
- *   node scripts/measure-named.ts [file] [--floor] [--json] [--plain] [--misses]
+ *   node scripts/measure-named.ts [file] [--floor] [--json] [--plain] [--misses] [--write]
  *
  * Shapes, looks, and arrows are scored as scripts/measure.ts scores them. A name is found when the reading gives its
  * shape or line some name, and right when that is what the chart says; letters' case is let go in "any case".
+ * --write keeps the figures in test/didi/named.figures.json, which the docs print.
  * --plain reads each drawing without the ink networks, as if every stroke were a shape or a line.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { findMarks, type Nets } from "../src/ink/mark.ts";
 import { nameOf, readInk, type InkReading, type InkStroke } from "../src/ink/marks.ts";
@@ -18,6 +19,11 @@ import { loadNets } from "./ink/nets.ts";
 export interface NamedCase extends Omit<DidiCase, "nodes" | "edges" | "rankdir"> {
   nodes: (DidiNode & { name: string })[];
   edges: [number, number, string][];
+}
+/** What the docs print: each a count and what it is out of. */
+export interface NamedFigures extends Record<"found" | "looks" | "arrows" | "names" | "namesExact" | "namesSeen" | "lineNames" | "whole" | "all", [number, number]> {
+  things: number;
+  drawings: number;
 }
 export const FLOOR = { found: 0, looks: 0, arrows: 0, names: 0, lineNames: 0 };
 
@@ -56,7 +62,8 @@ export function measureNamed(cases: readonly NamedCase[], nets: Nets | null) {
 
 if (import.meta.main) {
   const args = process.argv.slice(2), file = args.find((a) => !a.startsWith("--")) ?? "test/didi/named.json.gz", plain = args.includes("--plain");
-  const cases: NamedCase[] = JSON.parse(gunzipSync(readFileSync(file)).toString("utf8")), m = measureNamed(cases, plain ? null : await loadNets());
+  const nets = plain ? null : await loadNets();
+  const cases: NamedCase[] = JSON.parse(gunzipSync(readFileSync(file)).toString("utf8")), m = measureNamed(cases, nets);
   const pct = (a: number, b: number) => ((100 * a) / Math.max(1, b)).toFixed(1) + "%", s = m.shapes, n = m.names;
   if (args.includes("--json")) console.log(JSON.stringify({ ...m, wrong: undefined, shapes: { ...s, misses: undefined } }));
   else {
@@ -69,6 +76,10 @@ if (import.meta.main) {
     console.log(`  whole drawings  ${pct(s.whole, s.drawings)} shapes and arrows, ${pct(m.whole, s.drawings)} with every name`);
     console.log(`  time            ink ${m.inkMs.median?.toFixed(1)} ms in the middle, ${m.inkMs.most?.toFixed(0)} ms at most`);
     if (args.includes("--misses")) console.log(m.wrong.slice(0, 120).join(" | ") + "\n" + s.misses.slice(0, 60).map((x) => `  ${x.key}: ${x.why}`).join("\n"));
+  }
+  if (args.includes("--write") && nets) {
+    const f: NamedFigures = { things: nets.things.names.length, drawings: s.drawings, found: [s.found, s.shapes], looks: [s.looksRight, s.looks], arrows: [s.arrowsRight, s.arrows], names: [n.shape.any, n.shape.all], namesExact: [n.shape.right, n.shape.all], namesSeen: [n.shape.found, n.shape.all], lineNames: [n.line.any, n.line.all], whole: [s.whole, s.drawings], all: [m.whole, s.drawings] };
+    writeFileSync(new URL("../test/didi/named.figures.json", import.meta.url), JSON.stringify(f, null, 2) + "\n");
   }
   if (args.includes("--floor")) {
     const got = { found: s.found / s.shapes, looks: s.looksRight / s.looks, arrows: s.arrowsRight / s.arrows, names: n.shape.any / n.shape.all, lineNames: n.line.any / n.line.all };

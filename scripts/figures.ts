@@ -2,10 +2,13 @@
  * The reader's figures for the docs' How well it reads, measured when the site is built: the same generated drawings
  * and floor as scripts/bench.ts, so the page always prints what this build of the reader scores.
  */
+import { readFileSync } from "node:fs";
+
 import { recognize } from "../src/reader/recognize.ts";
 import { generateStates, scoreStates } from "../test/gen-state.ts";
 import { generate, score } from "../test/gen.ts";
 import { FLOOR as BENCH_FLOOR, PLAIN_FLOOR, STATE_FLOOR } from "./bench.ts";
+import { FLOOR as NAMED_FLOOR, type NamedFigures } from "./measure-named.ts";
 import { FLOOR, load, measure } from "./measure.ts";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -47,6 +50,30 @@ export function benchFigures(): Record<string, string> {
     "plain-floor-arrows": floor(PLAIN_FLOOR.arrows),
     "plain-floor-whole": floor(PLAIN_FLOOR.whole),
     "floor-whole": floor(BENCH_FLOOR.whole),
+  };
+}
+
+/** The figures on drawings with the names written in, as `scripts/measure-named.ts --write` last scored them: the networks take a minute, too long for every build. */
+export function namedFigures(): Record<string, string> {
+  const f = JSON.parse(readFileSync(new URL("../test/didi/named.figures.json", import.meta.url), "utf8")) as NamedFigures;
+  const of = ([a, b]: [number, number]) => `${fmt(a)} of ${fmt(b)} (${pct(a / b)})`;
+  return {
+    things: fmt(f.things),
+    "named-drawings": fmt(f.drawings),
+    "named-found": of(f.found),
+    "named-looks": of(f.looks),
+    "named-arrows": of(f.arrows),
+    "named-shapes": of(f.names),
+    "named-lines": of(f.lineNames),
+    "named-shapes-exact": of(f.namesExact),
+    "named-shapes-seen": of(f.namesSeen),
+    "named-whole": of(f.whole),
+    "named-all": of(f.all),
+    "named-floor-found": floor(NAMED_FLOOR.found),
+    "named-floor-looks": floor(NAMED_FLOOR.looks),
+    "named-floor-arrows": floor(NAMED_FLOOR.arrows),
+    "named-floor-shapes": floor(NAMED_FLOOR.names),
+    "named-floor-lines": floor(NAMED_FLOOR.lineNames),
   };
 }
 
