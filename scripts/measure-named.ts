@@ -25,7 +25,7 @@ export interface NamedFigures extends Record<"found" | "looks" | "arrows" | "nam
   things: number;
   drawings: number;
 }
-export const FLOOR = { found: 0, looks: 0, arrows: 0, names: 0, lineNames: 0 };
+export const FLOOR = { found: 0.985, looks: 0.91, arrows: 0.92, names: 0.87, lineNames: 0.56 };
 
 export function measureNamed(cases: readonly NamedCase[], nets: Nets | null) {
   const inkMs: number[] = [], reads = new Map<string, InkReading>(), byStrokes = new Map(cases.map((c) => [c.strokes, c]));

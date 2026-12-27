@@ -187,6 +187,11 @@ else {
     a.addEventListener("focus", draw);
     repaint.push(() => paint(end));
   }
+  // Each canvas has the screen's own pixels from the start, though most are drawn only when they come into view.
+  for (const c of document.querySelectorAll<HTMLCanvasElement>("#charts canvas, #doodles canvas")) if (c.width === 300) {
+    const r = c.getBoundingClientRect(), k = Math.min(window.devicePixelRatio || 1, 3);
+    if (r.width) (c.width = Math.round(r.width * k)), (c.height = Math.round(r.height * k));
+  }
   addEventListener("resize", () => {
     for (const f of repaint) f();
   });
