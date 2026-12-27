@@ -86,10 +86,12 @@ test("Put my doodles in the code writes each as a picture, and the plain code co
 
 test("with Read my writing and doodles off, a doodle is only strokes, and the networks are not asked for", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("mermaidify.hands", "off"));
+  // Away from the page as it was, which may still be fetching them.
+  await page.goto("about:blank");
   const asked: string[] = [];
   // The offline copy keeps every file; only what the page itself asks for counts.
   page.on("request", (r) => !r.serviceWorker() && r.url().includes("/ink/") && asked.push(r.url()));
-  await page.reload();
+  await page.goto("./");
   await drawAll(page, doodle("bicycle", 60, 160));
   await page.waitForTimeout(1200);
   await expect(code(page)).not.toHaveValue(/Bicycle/);
