@@ -5,7 +5,7 @@
  * so turning the phone or resizing the window keeps the drawing as it was. A stroke held still for a moment snaps:
  * an outline becomes a clean shape and a line becomes straight, and the press goes on drawing.
  */
-import { dist, pathLength, segDist, type Box, type Point } from "../reader/geometry.ts";
+import { bbox, dist, pathLength, segDist, type Box, type Point } from "../reader/geometry.ts";
 import type { Reading } from "../reader/recognize.ts";
 import { oneStrokeArrow } from "../reader/arrows.ts";
 import { cleanArrow, snap } from "../reader/snap.ts";
@@ -476,6 +476,8 @@ export function createPad(canvas: HTMLCanvasElement, on: PadEvents) {
 
   // ─── input ───────────────────────────────────────────────────────────────
   const ERASE_R = 14;
+  /** When the last stroke was lifted, on the clock of the events. */
+  let lastUp = -1e9;
   let current: DrawnStroke | null = null;
   let drawing: {
     id: number;
@@ -960,13 +962,28 @@ export function createPad(canvas: HTMLCanvasElement, on: PadEvents) {
       if (d.snapped) {
         if (pathLength(s.pts) * view.scale >= 10) d.done.push({ ...s, id: nextId++ });
         on.stroke(...d.done);
-      } else if (d.moved < 6 && e.timeStamp - d.start < 500 && pathLength(s.pts) * view.scale < 8) on.tap(s.pts[0]);
+      } else if (d.moved < 6 && e.timeStamp - d.start < 500 && pathLength(s.pts) * view.scale < 8 && !isDot(s.pts[0], d.start)) on.tap(s.pts[0]);
       else {
+        // A dot is a short line, so it shows, and it is read as the ink it is.
+        const [x, y] = s.pts[0];
+        if (pathLength(s.pts) * view.scale < 1) s.pts = [[x, y], [x + 1 / view.scale, y]];
         s.id = nextId++;
+        lastUp = e.timeStamp;
         on.stroke(s);
       }
     }
     schedule();
+  }
+  /**
+   * Whether a press that went nowhere is a dot, and not a tap: it came right after a stroke and near it, as the dot of
+   * an i does, or an eye in a face. After a small stroke, a letter's or a doodle's, a hand may take longer to come down.
+   */
+  function isDot(p: Point, at: number): boolean {
+    const last = strokes[strokes.length - 1];
+    if (!last) return false;
+    const b = bbox(last.pts), k = view.scale, big = Math.max(b.w, b.h) * k > 70, wait = at - lastUp;
+    const off = Math.hypot(Math.max(b.x0 - p[0], p[0] - b.x1, 0), Math.max(b.y0 - p[1], p[1] - b.y1, 0)) * k;
+    return wait < (big ? 600 : 1400) && off < 60;
   }
   canvas.addEventListener("pointerup", (e) => finish(e, true));
   // Holding still is how a shape snaps, so a long press with a finger or a pen must not open the browser's menu for the

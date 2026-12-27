@@ -7,7 +7,9 @@ export type Kind = "mouse" | "pen" | "touch";
 const ids: Record<Kind, number> = { mouse: 1, pen: 7, touch: 11 };
 
 /** One stroke along the points, in CSS pixels from the drawing's top-left corner. */
-export async function stroke(page: Page, pts: Pt[], kind: Kind = "pen", opts: { buttons?: number; pointerId?: number } = {}) {
+export async function stroke(page: Page, pts: Pt[], kind: Kind = "pen", opts: { buttons?: number; pointerId?: number; dot?: boolean } = {}) {
+  // A press that goes nowhere is a tap after a moment, and a dot of ink right after a stroke. These mean a tap.
+  if (!opts.dot && pts.every((p) => Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < 4)) await page.waitForTimeout(1_450);
   await ink(page);
   await page.evaluate(
     ({ pts, kind, id, buttons }) => {

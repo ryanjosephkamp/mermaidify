@@ -167,6 +167,8 @@ test("a tap on the bare drawing or Escape puts away what was read, and a tap on 
   await expect(pad).toHaveAttribute("data-read", "");
   await page.keyboard.press("Escape");
   await expect(pad).not.toHaveAttribute("data-read");
+  // Not right after a stroke, when a press that goes nowhere is a dot.
+  await page.waitForTimeout(1_450);
   await click(page, [140, 70]);
   await expect(page.locator("#name-edit")).toBeVisible();
   await expect(pad).toHaveAttribute("data-read", "");

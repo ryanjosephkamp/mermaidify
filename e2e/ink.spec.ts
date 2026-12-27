@@ -16,7 +16,7 @@ function drawing(d: Packed): Pt[][] {
   return strokes.map((q) => q.map(([a, b]): Pt => [a - x + 24, b - y + 80]));
 }
 async function drawAll(page: Page, strokes: Pt[][]) {
-  for (const q of strokes) await stroke(page, q, "pen");
+  for (const q of strokes) await stroke(page, q, "pen", { dot: true });
 }
 /** A doodle from Quick, Draw!, drawn about 90 units across with its corner at a point. */
 function doodle(word: string, x: number, y: number): Pt[][] {
@@ -77,7 +77,8 @@ test("Put my doodles in the code writes each as a picture, and the plain code co
   await page.locator("#pictures-row").click();
   await expect(code(page)).toHaveValue(/A@\{ img: "data:image\/svg\+xml;base64,[\w+/=]+"/);
   await mermaidify(page);
-  await expect(page.locator("#diagram svg image, #diagram svg img")).toHaveCount(1);
+  // The page draws the doodle's own strokes; the picture in the code is for other places.
+  await expect(page.locator('#diagram svg g[stroke-linecap="round"] path')).toHaveCount(doodle("bicycle", 0, 0).length);
   await field(page, "#code");
   await page.locator("#pictures-row").click();
   await expect(code(page)).toHaveValue(plain);
@@ -104,4 +105,13 @@ test("a named drawing keeps its writing and its doodles through a reload", async
   await expect(code(page)).toHaveValue(before);
   await ink(page);
   await expect(page.locator("#read")).toContainText("3 doodles");
+});
+
+test("a dot right after a stroke is ink, and a tap a moment later names the shape", async ({ page }) => {
+  await stroke(page, box(60, 140, 160, 60), "pen");
+  await stroke(page, [[120, 160], [121, 172], [120, 184]], "pen");
+  await stroke(page, [[120, 150], [120, 150]], "pen", { dot: true });
+  await expect(page.locator("#name-edit")).toBeHidden();
+  await stroke(page, [[190, 160], [190, 160]], "pen");
+  await expect(page.locator("#name-edit")).toBeVisible();
 });

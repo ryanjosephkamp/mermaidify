@@ -11,6 +11,8 @@ import { letters } from "./words.ts";
 
 export interface Nets {
   sorter: Net;
+  /** The sorter taught further on sheets that hold no diagram; it speaks only when a sheet looks like one of those. */
+  doodle: Net;
   words: Net;
   things: Net;
   list: Lexicon | null;
@@ -20,6 +22,8 @@ const OUTLINE = 0, LINE = 1, WRITING = 2, THING = 3;
 export const SURE = { outline: 0.6, line: 0.6 };
 /** The most strokes sorted at once; a bigger drawing is sorted in parts, each with its neighbors around it. */
 const ONCE = 220, PART = 110;
+/** The most strokes a sheet with no diagram on it is taken to have. */
+const DOODLE = 48;
 
 /** How many letters tall a straight stroke is when it can be no letter's. */
 const LONG = 2.6;
@@ -34,6 +38,23 @@ function sortAll(net: Net, strokes: Ink, unit: number): Float32Array[] {
     all.forEach((i, k) => i >= from && i < from + PART && (out[i] = p[k]));
   }
   return out;
+}
+
+/**
+ * What each stroke is. A sheet of doodles and words alone is told by the sorter that knows those best; everything else
+ * by the one that knows diagrams. The first strokes of a diagram can pass for a doodle, a box with a circle in it for
+ * a camera, so the doodle must be named more surely than the other sorter takes the strokes for outlines and lines.
+ */
+function sortSheet(nets: Nets, strokes: Ink, unit: number): Float32Array[] {
+  const p = sortAll(nets.sorter, strokes, unit);
+  if (strokes.length > DOODLE) return p;
+  const q = sort(nets.doodle, strokes, unit), k = q.map((r) => r.indexOf(Math.max(...r)));
+  if (!k.includes(THING) || k.some((x) => x === OUTLINE || x === LINE)) return p;
+  const diagram = p.reduce((a, r) => a + r[OUTLINE] + r[LINE], 0) / p.length, named = nameThing(nets.things, strokes.filter((_, i) => k[i] === THING), 1)[0]?.p ?? 0;
+  if (diagram + (strokes.length <= 2 ? 0.3 : 0) >= named + 0.5) return p;
+  // Shapes with a line from one to another, and nothing left over, are a diagram however much they look like an hourglass.
+  const r = recognize(strokes.map((pts, id) => ({ id, pts: [...pts] })));
+  return !r.unused.length && r.edges.some((e) => e.from !== e.to) ? p : q;
 }
 
 /** Sets of things that belong together, joined pair by pair. */
@@ -80,10 +101,21 @@ export function readWriting(nets: Nets, strokes: Ink): Omit<Mark, "ids" | "kind"
   return { text: text(0), others: rows[weak].slice(1).map((_, k) => text(k + 1)), sure: Math.min(...odds) };
 }
 
+/** How sure the sorter must be of a thing's strokes, or its name of the thing, for the strokes to be one and not the start of a shape. */
+const REAL = { strokes: 0.93, name: 0.6 };
+
 export function findMarks(nets: Nets, strokes: readonly InkStroke[]): Mark[] {
   const all = strokes.filter((s) => s.pts.length > 0);
   if (!all.length) return [];
-  const zoom = drawnZoom(all), px = 1 / zoom, ink = all.map((s) => s.pts), p = sortAll(nets.sorter, ink, 100 * px), b = ink.map((s) => bbox(s));
+  const px = 1 / drawnZoom(all), p = sortSheet(nets, all.map((s) => s.pts), 100 * px), { marks, doubt } = marksFrom(nets, all, p, px);
+  if (!doubt.length) return marks;
+  // Strokes that make no thing after all are read again as whatever else they looked most like.
+  for (const i of doubt) p[i][THING] = 0;
+  return marksFrom(nets, all, p, px).marks;
+}
+
+function marksFrom(nets: Nets, all: readonly InkStroke[], p: Float32Array[], px: number): { marks: Mark[]; doubt: number[] } {
+  const ink = all.map((s) => s.pts), b = ink.map((s) => bbox(s)), doubt: number[] = [];
   const kind = p.map((r) => r.indexOf(Math.max(...r)));
   // A long straight stroke under a word is the line the word names, not an underline.
   const hs = b.flatMap((x, i) => (kind[i] === WRITING ? [x.h] : [])).sort((x, y) => x - y), letter = Math.max(8 * px, hs[Math.floor(hs.length * 0.7)] ?? 0);
@@ -134,6 +166,10 @@ export function findMarks(nets: Nets, strokes: readonly InkStroke[]): Mark[] {
         // A bar or two is a slip of the pen, not a drawing.
         if (own.length <= 2 && own.every(straight)) continue;
         const guess = nameThing(nets.things, own);
+        if (ids.reduce((a, i) => a + p[i][THING], 0) / ids.length < REAL.strokes && (guess[0]?.p ?? 0) < REAL.name) {
+          doubt.push(...ids.filter((i) => p[i][THING] > 0));
+          continue;
+        }
         if (guess.length) out.push({ kind: "thing", ids: ids.map((i) => all[i].id), text: guess[0].name, others: guess.slice(1).map((x) => x.name), sure: guess[0].p });
       }
     }
@@ -142,5 +178,5 @@ export function findMarks(nets: Nets, strokes: readonly InkStroke[]): Mark[] {
     const ids = all.flatMap((s, i) => (part(i) === what ? [s.id] : []));
     if (ids.length) out.push({ kind: what, ids, text: "", others: [], sure: SURE[what] });
   }
-  return out;
+  return { marks: out, doubt };
 }

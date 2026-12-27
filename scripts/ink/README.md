@@ -1,11 +1,12 @@
 # The ink networks
 
-Three small networks read ink on the Draw page. This folder holds their arithmetic, `net.as.ts`, which `build.sh`
+Four small networks read ink on the Draw page. This folder holds their arithmetic, `net.as.ts`, which `build.sh`
 compiles to `public/ink/net.v1.wasm`, and the scripts that made their data and trained them. `src/ink/` runs them.
 
 | File in `public/ink/` | What it does |
 | --- | --- |
 | `sorter.v1.bin` | Says of each stroke whether it is an outline, a line, writing, or part of a drawing of a thing |
+| `doodle.v1.bin` | The same, for a sheet of doodles and words with no diagram on it |
 | `letters.v1.bin` | Reads a row of writing: how likely each letter is, at each step along it |
 | `things.v1.bin` | Names a drawing as one of 335 things |
 | `words.v1.txt` | 39,293 words, with how common each is, for the search that turns letters into names |
@@ -54,14 +55,14 @@ python compose.py data/bank_all.pkl data/c2.npz 130000 21
 python compose.py data/bank_all.pkl data/c3.npz 130000 22
 python train_words.py w2.pt 5 data/c2.npz,data/c3.npz data/dw 4 --from w1.pt
 
-node gen_plain.ts                                               # the sorter: whole flowcharts, 14,000 a file
+node gen_plain.ts                                               # the two sorters: whole flowcharts, 14,000 a file
 python prep_sort.py data/s1.npz 14000 1                         # and the same for s2, s3, and s4
 python prep_sort.py data/s_test.npz 4000 99 test
 python prep_lone.py data/lone1.npz 9000 1                       # and pages with little on them
 python prep_lone.py data/lone2.npz 9000 2
 python prep_lone.py data/lone_test.npz 1500 99 test
-python train_sort.py sort1.pt 5000
-python train_sort.py sort.pt 3000 sort1.pt data/lone1.npz,data/lone2.npz
+python train_sort.py sort.pt 5000                               # the one for diagrams
+python train_sort.py doodle.pt 3000 sort.pt data/lone1.npz,data/lone2.npz
 
 python export.py sort.pt ../../public/ink/sorter.v1.bin         # and the same for the other two
 ```

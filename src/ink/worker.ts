@@ -13,12 +13,12 @@ async function load(base: string): Promise<Nets> {
     if (!r.ok) throw new Error(`${f}: ${r.status}`);
     return r;
   };
-  const [w, sorter, letters, things, list] = await Promise.all([
+  const [w, sorter, doodle, letters, things, list] = await Promise.all([
     get("net.v1.wasm").then((r) => r.arrayBuffer()).then(engine),
-    ...["sorter.v1.bin", "letters.v1.bin", "things.v1.bin"].map((f) => get(f).then((r) => r.arrayBuffer())),
+    ...["sorter.v1.bin", "doodle.v1.bin", "letters.v1.bin", "things.v1.bin"].map((f) => get(f).then((r) => r.arrayBuffer())),
     get("words.v1.txt").then((r) => r.text()),
-  ] as [ReturnType<typeof engine>, Promise<ArrayBuffer>, Promise<ArrayBuffer>, Promise<ArrayBuffer>, Promise<string>]);
-  return { sorter: new Net(w, sorter), words: new Net(w, letters), things: new Net(w, things), list: lexicon(list) };
+  ] as [ReturnType<typeof engine>, Promise<ArrayBuffer>, Promise<ArrayBuffer>, Promise<ArrayBuffer>, Promise<ArrayBuffer>, Promise<string>]);
+  return { sorter: new Net(w, sorter), doodle: new Net(w, doodle), words: new Net(w, letters), things: new Net(w, things), list: lexicon(list) };
 }
 
 addEventListener("message", async (e: MessageEvent<Ask>) => {

@@ -6,7 +6,7 @@
 
 **Draw it. It's a diagram.** Draw a flowchart with a finger, a pen, or a mouse, write in its shapes, and doodle in it. mermaidify reads it as you go and writes the [Mermaid](https://mermaid.js.org/). Press **Mermaidify**, and the ink itself turns into the diagram, in place. Then edit the code, copy it, or save the diagram as SVG, PNG, or `.mmd`.
 
-It all runs on your device, with no account and no server, and your drawings stay in your browser. Three small neural networks, 3.3 MB together, read the handwriting and the doodles in the page; the shapes and lines are read by geometry alone.
+It all runs on your device, with no account and no server, and your drawings stay in your browser. Four small neural networks, 3.7 MB together, read the handwriting and the doodles in the page; the shapes and lines are read by geometry alone.
 
 **Open it:** [ryanjosephkamp.github.io/mermaidify](https://ryanjosephkamp.github.io/mermaidify/). It is made for a phone's screen and a pen as much as for a mouse: once a pen is seen, only the pen draws, so a resting palm draws nothing. The [Drawn by people](https://ryanjosephkamp.github.io/mermaidify/people/) page shows flowcharts and doodles that people gave to open datasets, each drawing itself and turning into its diagram.
 
