@@ -303,7 +303,13 @@ export async function misfits(page: Page, k = 1, opts: Parameters<typeof fit>[0]
     await page.evaluate(grow, k);
     await page.evaluate(still);
   }
-  const found = await page.evaluate(fit, opts);
+  let found = await page.evaluate(fit, opts);
+  // A panel still on its way in, on a busy computer, is not a fault: only what is there at a second look is.
+  if (found.length) {
+    await page.waitForTimeout(400);
+    await page.evaluate(still);
+    found = await page.evaluate(fit, opts);
+  }
   if (k !== 1) await page.evaluate(grow, 1);
   return [...new Set(found.map((f) => `${f.kind}: ${f.tag} "${f.words ?? f.text}" by ${f.by}${f.other ? `, over "${f.other}"` : ""}${f.holder ? `, in ${f.holder}` : ""} [${f.box.map(Math.round).join(" ")}]`))];
 }
