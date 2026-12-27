@@ -7,9 +7,9 @@ test("the drawings, the doodles, and where they come from are there at any width
   await page.goto("./people/");
   await expect(page.locator("h1")).toBeVisible();
   await expect(page.locator(".site-nav a[aria-current=page]")).toHaveText("Drawn by people");
-  expect(await page.locator(".chart").count()).toBeGreaterThan(8);
+  await expect(page.locator(".chart").nth(8)).toBeAttached();
   await expect(page.locator(".doodle-wall li")).toHaveCount(66);
-  await expect(page.locator(".credit-note")).toContainText("Creative Commons Attribution 4.0");
+  await expect(page.locator(".credit-note")).toContainText("CC BY 4.0");
   await expect(page.locator(".site-footer")).toContainText("Made by");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });

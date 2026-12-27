@@ -128,7 +128,7 @@ const pad = createPad(canvas, {
     $("hint").hidden = true;
     welcome.stop();
     clearTimeout(timers.live);
-    hands.warm();
+    if (handsOn) hands.warm();
   },
   select() {
     placeSelBar();
