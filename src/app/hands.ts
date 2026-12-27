@@ -11,18 +11,23 @@ export interface Hands {
 }
 
 export function createHands(base: string): Hands {
-  let worker: Worker | null = null, state: Hands["state"] = "idle", asks = 0, last: { strokes: readonly DrawnStroke[]; marks: Promise<Mark[] | null> } | null = null;
+  let worker: Worker | null = null, state: Hands["state"] = "idle", asks = 0, tries = 0, failed = 0, last: { strokes: readonly DrawnStroke[]; marks: Promise<Mark[] | null> } | null = null;
   const waiting = new Map<number, (m: Mark[] | null) => void>();
   const fail = () => {
     state = "failed";
+    failed = performance.now();
+    last = null;
     for (const done of waiting.values()) done(null);
     waiting.clear();
     worker?.terminate();
     worker = null;
   };
   const warm = () => {
+    // A lost connection is tried again with a later stroke, a few times in all.
+    if (state === "failed" && tries < 4 && performance.now() - failed > 4000) state = "idle";
     if (state !== "idle") return;
     state = "loading";
+    tries++;
     try {
       worker = new Worker(new URL("../ink/worker.ts", import.meta.url), { type: "module" });
     } catch {
@@ -31,7 +36,7 @@ export function createHands(base: string): Hands {
     worker.onerror = fail;
     worker.onmessage = (e: MessageEvent<{ ready?: true; failed?: string; ask?: number; marks?: Mark[] }>) => {
       const m = e.data;
-      if (m.ready) state = "ready";
+      if (m.ready) [state, tries] = ["ready", 0];
       else if (m.ask !== undefined) {
         waiting.get(m.ask)?.(m.marks ?? []);
         waiting.delete(m.ask);

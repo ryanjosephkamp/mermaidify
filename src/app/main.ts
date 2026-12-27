@@ -14,7 +14,7 @@ import { initChrome } from "../site/theme.ts";
 import { createColors } from "./colors.ts";
 import { cancelRenders, loadMermaid, palette, render, type Icon } from "./diagram.ts";
 import { cut } from "./cut.ts";
-import { fromFile, keep, loadKept, toFile } from "./drawing.ts";
+import { type DrawingFile, fromFile, keep, keepAway, loadKept, putAway, toFile } from "./drawing.ts";
 import { embeddedFonts, portableSvg, saveFile, toPng } from "./export.ts";
 import { createHands } from "./hands.ts";
 import { cleanArrow } from "../reader/snap.ts";
@@ -618,6 +618,12 @@ function codeNames(emoji = true): Record<string, string> {
   return out;
 }
 
+/** The strokes whose writing and things `state.marks` holds. When they are not the drawing's, it is still to be read whole. */
+let seen: readonly DrawnStroke[] | null = null;
+const unseen = () => handsOn && state.strokes.length > 0 && seen !== state.strokes;
+/** A stroke being drawn, or a name being written: a new reading would take the shapes' letters from under it. */
+const busy = () => pad.pressing || !!editing || !!document.activeElement?.closest("#names input");
+
 /** The drawing as it stands, read with the writing and the things found in it so far. */
 const readAs = (diagram: DiagramKind): InkReading => readInk(state.strokes, handsOn ? state.marks : [], { diagram });
 /** Reads the drawing at once. Code edited by hand is kept: only Rebuild from the drawing replaces it. */
@@ -673,29 +679,38 @@ function showRead() {
  * Finds the writing and the things, then reads the drawing with them. The drawing may change while they are found: then
  * this reading is dropped, as the change brings its own.
  */
-async function understand(): Promise<boolean> {
+async function understand(asked = false): Promise<boolean> {
   const strokes = state.strokes;
   if (handsOn && strokes.length) {
-    const loading = hands.state === "idle" || hands.state === "loading";
+    const loading = hands.state !== "ready";
     if (loading) debounce("loading", () => strokes === state.strokes && tell("Getting ready to read your writing…"), 500);
     // A slow connection does not hold the drawing up: it is read without its writing, and again once that can be.
     const marks = await Promise.race([hands.marks(strokes), new Promise<undefined>((r) => loading && setTimeout(r, 9000))]);
     clearTimeout(timers.loading);
     if (strokes !== state.strokes) return false;
-    if (marks) state.marks = settle(marks);
-    else if (marks === undefined) hands.marks(strokes).then((late) => late && strokes === state.strokes && ((state.marks = settle(late)), read()));
+    if (asked ? pad.pressing : busy()) {
+      readSoon();
+      return false;
+    }
+    if (marks) [state.marks, seen] = [settle(marks), strokes];
+    else if (marks === undefined) hands.marks(strokes).then((late) => late && strokes === state.strokes && readLate());
   }
-  if (pad.pressing) {
+  if (asked ? pad.pressing : busy()) {
     readSoon();
     return false;
   }
   read();
   return true;
 }
-/** While the page reads along: reads a moment after the pen lifts, never while it is down. */
+/** While the page reads along: reads a moment after the pen lifts, never while it is down or a name is being written. */
 function readSoon() {
   if (!live || restoring || !state.strokes.length) return clearTimeout(timers.live);
-  debounce("live", () => (pad.pressing ? readSoon() : void understand()), 380);
+  debounce("live", () => (busy() ? readSoon() : void understand()), 380);
+}
+/** Reads the drawing again, once its writing could be read after all. */
+function readLate() {
+  if (busy()) debounce("late", readLate, 380);
+  else if (unseen()) void understand();
 }
 /** The drawings of things a person picked another name for, by their strokes: the pick outlasts new readings. */
 const settledMarks = new Map<string, string>();
@@ -713,7 +728,7 @@ async function mermaidify() {
   clearTimeout(timers.live);
   closeNameEditor(true);
   try {
-    if ((state.stale || !state.reading) && !(await understand())) return;
+    if ((state.stale || !state.reading || unseen()) && !(await understand(true))) return;
     if (!pad.overlaid) showRead();
     if (state.edited && state.reading) sayRead(state.reading);
     await draw();
@@ -731,6 +746,7 @@ function tell(text: string) {
 /** What was read, on the line under the drawing, after what became of code edited by hand. */
 function sayRead(m: InkReading) {
   readLine(m);
+  if (handsOn && hands.state === "failed") $("read").querySelector("span")!.insertAdjacentText("beforeend", " Writing can't be read right now; tap a shape to name it.");
   // First, so a short line cuts what was read rather than this.
   if (state.edited) $("read").querySelector("span")!.insertAdjacentHTML("afterbegin", '<span class="kept">Your own code is kept; Rebuild from the drawing replaces it.</span> ');
 }
@@ -1025,7 +1041,7 @@ const namesNote = () =>
 
 // The name editor over the drawing.
 const editor = $<HTMLFormElement>("name-edit"), editorInput = $<HTMLInputElement>("name-input");
-let editing: ReadShape | ReadEdge | null = null;
+let editing: ReadShape | ReadEdge | null = null, opened = "";
 /** Opens the name box over a shape, or over the middle of a line. */
 function openNameEditor(s: ReadShape | ReadEdge) {
   if (state.edited) {
@@ -1041,7 +1057,7 @@ function openNameEditor(s: ReadShape | ReadEdge) {
   // Room to write a name with a pen, as well as to type one.
   const w = Math.min(right - 16, Math.max(210, line ? 0 : (own?.w ?? s.bb.w) * pad.view.scale));
   $("name-label").textContent = line ? `Name for the ${state.diagram === "state" ? "transition" : "line"} from ${ends(s)}` : `Name for ${s.id}`;
-  editorInput.value = nameNow(s.id);
+  editorInput.value = opened = nameNow(s.id);
   editorInput.placeholder = line ? "Name this line" : s.label;
   // What else the writing or the drawing might be, one tap away.
   const m = state.reading!, thing = m.things[s.id], mark = m.written[s.id] ?? thing, now = editorInput.value.trim();
@@ -1090,7 +1106,7 @@ picks.addEventListener("click", (e) => {
 });
 function closeNameEditor(save: boolean) {
   if (!editing) return;
-  if (save && editorInput.value !== nameNow(editing.id)) setName(editing.id, editorInput.value);
+  if (save && editorInput.value !== opened) setName(editing.id, editorInput.value);
   editing = null;
   editor.hidden = true;
 }
@@ -1107,7 +1123,7 @@ editorInput.addEventListener("keydown", (e) => {
 });
 editorInput.addEventListener("blur", (e) => !editor.contains(e.relatedTarget as Node) && closeNameEditor(true));
 // The drawing keeps focus from moving on a press, so the name being typed is kept here, before the press is handled.
-canvas.addEventListener("pointerdown", () => closeNameEditor(true), { capture: true });
+canvas.addEventListener("pointerdown", () => (closeNameEditor(true), document.activeElement?.closest<HTMLElement>("#names input")?.blur()), { capture: true });
 
 // ─── the code and the diagram ──────────────────────────────────────────────
 const code = $<HTMLTextAreaElement>("code"), diagram = $("diagram"), paintCode = createColors(code, $("code-colors"));
@@ -1207,6 +1223,12 @@ async function draw() {
       saves();
       return;
     }
+  }
+  // The code is again what the diagram shows, so nothing is left to draw, or to say of what it was in between.
+  else {
+    cancelRenders();
+    diagram.classList.remove("is-busy");
+    err.hidden = true;
   }
   if (shown) {
     const fresh = state.reading && !state.stale, m = fresh ? state.reading! : EMPTY, all = [...m.nodes, ...m.groups];
@@ -1318,7 +1340,7 @@ $("save-mmd").addEventListener("click", () => offer(fileName("mmd"), new Blob([c
 // ─── the More menu ─────────────────────────────────────────────────────────
 /** A button that opens a menu under it: arrow keys move through the menu, and Escape, Tab, or a press elsewhere close it. */
 function menuOf(button: HTMLButtonElement, list: HTMLElement) {
-  const items = () => Array.from(list.querySelectorAll<HTMLButtonElement>("[role^=menuitem]"));
+  const items = () => Array.from(list.querySelectorAll<HTMLButtonElement>("li:not([hidden]) > [role^=menuitem], :not(li) > [role^=menuitem]"));
   const open = (on: boolean, focus = true) => {
     list.hidden = !on;
     button.setAttribute("aria-expanded", String(on));
@@ -1454,6 +1476,7 @@ moreList.addEventListener("click", (e) => {
   openMore(false);
   more.focus();
   if (act === "example") void loadExample();
+  if (act === "before") bringBack();
   if (act === "fit") pad.fitContent();
   if (act === "live") setLive(!live);
   if (act === "hands") setHands(!handsOn);
@@ -1476,6 +1499,42 @@ function clearAll() {
   tell("Cleared. Undo brings the drawing back.");
   names();
 }
+/** What the sheet holds was read before it came, so it is not read again. */
+function known() {
+  seen = state.strokes;
+  clearTimeout(timers.live);
+}
+/** The drawing as a file, as it stands. */
+function fileNow() {
+  const { labels, shapes, lines, roles } = choices();
+  return toFile(state.strokes, labels, code.value, state.edited, shapes, lines, state.diagram, roles, handsOn ? state.marks : [], unseen());
+}
+/** The person's own drawing while another, not changed yet, is on the sheet: it stays the one kept in this browser. */
+let guest: { own: DrawingFile; from: readonly DrawnStroke[]; strokes: readonly DrawnStroke[]; code: string } | null = null;
+const untouched = () => !!guest && guest.strokes === state.strokes && guest.code === code.value && !state.edited;
+/** Puts another drawing on the sheet, and keeps the person's own: put away at once when the other comes to stay. */
+function swapIn(put: () => void, stays = false): boolean {
+  const was = untouched() ? guest! : { own: state.strokes.length || code.value.trim() ? fileNow() : null, from: state.strokes };
+  if (was !== guest) (unkept = true), keepNow();
+  guest = null;
+  put();
+  if (was.own && stays) keepAway([was.own, ...putAway()]);
+  else if (was.own) guest = { own: was.own, from: was.from, strokes: state.strokes, code: code.value };
+  sayBefore();
+  return !!was.own;
+}
+const sayBefore = () => ($("before").hidden = !guest && !putAway().length);
+/** Brings back the drawing put away last. What is on the sheet goes behind the others, so asking again goes round them. */
+function bringBack() {
+  const all = guest ? [guest.own, ...putAway()] : putAway(), now = untouched() || (!state.strokes.length && !code.value.trim()) ? [] : [fileNow()];
+  if (!all.length) return;
+  guest = null;
+  keepAway([...all.slice(1), ...now]);
+  restore(all[0]);
+  persist();
+  sayBefore();
+  tell("Your earlier drawing is back.");
+}
 /** Puts a kept drawing on the sheet, in place of what is there. Undo brings that back. */
 function putOnSheet(d: Packed) {
   const { strokes } = openScene(d), ids = strokes.map(() => pad.nextId());
@@ -1486,13 +1545,15 @@ function putOnSheet(d: Packed) {
   if (stage.side === "diagram") stage.show("ink", 0);
   commit(strokes.map((s, i) => ({ ...s, id: ids[i], by: "mouse" as const })));
   state.marks = d.marks.map((m) => ({ ...m, ids: m.ids.map((i) => ids[i]) }));
+  known();
   pad.resetView();
   pad.fitContent();
   read();
 }
 async function loadExample() {
   try {
-    putOnSheet(await kept<Packed>("first"));
+    const d = await kept<Packed>("first");
+    swapIn(() => putOnSheet(d));
   } catch {
     tell("The example did not load. Check the connection and try again.");
   }
@@ -1512,8 +1573,7 @@ function saveDrawing() {
     return;
   }
   if (state.stale && !state.edited) read();
-  const { labels, shapes, lines, roles } = choices();
-  const file = toFile(state.strokes, labels, code.value, state.edited, shapes, lines, state.diagram, roles, handsOn ? state.marks : []);
+  const file = fileNow();
   offer(`drawing-${stamp()}.json`, new Blob([JSON.stringify(file)], { type: "application/json" }));
 }
 $<HTMLInputElement>("open-file").addEventListener("change", async (e) => {
@@ -1536,7 +1596,7 @@ $<HTMLInputElement>("open-file").addEventListener("change", async (e) => {
     tell(r.error);
     return;
   }
-  restore(r.file);
+  swapIn(() => restore(r.file), true);
   tell(`Opened ${f.name}.`);
 });
 
@@ -1549,7 +1609,7 @@ function restore(file: NonNullable<ReturnType<typeof loadKept>>) {
   // What its writing says comes back with it, so it reads the same at once.
   state.marks = (file.marks ?? []).map(({ of, ...m }) => ({ ...m, ids: of.flatMap((i) => state.strokes[i]?.id ?? []) }));
   for (const m of state.marks) if (m.kind === "thing" && m.sure === 1) settledMarks.set(m.ids.join(), m.text);
-  if (file.marks) clearTimeout(timers.live);
+  if (file.marks && !file.unread) known();
   pad.fitContent();
   if (file.strokes.length) {
     read();
@@ -1813,9 +1873,16 @@ function keepNow() {
   if (pad.pressing && document.visibilityState === "visible") return debounce("keep", keepNow, 500);
   unkept = false;
   clearTimeout(timers.keep);
+  // Another drawing, only looked at, does not take the place of the person's own. Once it is changed, theirs is put away.
+  if (untouched()) return;
+  if (guest) {
+    const { own, from } = guest;
+    guest = null;
+    if (from !== state.strokes || own.edited || own.diagram === "state" || !own.strokes.length) keepAway([own, ...putAway()]);
+    sayBefore();
+  }
   if (!state.strokes.length && !code.value.trim()) return keep(null);
-  const { labels, shapes, lines, roles } = choices();
-  keep(toFile(state.strokes, labels, code.value, state.edited, shapes, lines, state.diagram, roles, handsOn ? state.marks : []));
+  keep(fileNow());
 }
 // A phone may close a tab it has put away, so the last change is kept as the page goes out of sight.
 addEventListener("pagehide", keepNow);
@@ -1910,23 +1977,26 @@ if (last && (last.strokes.length || last.mermaid.trim())) {
   $<HTMLButtonElement>("undo").disabled = true;
 }
 restoring = false;
-if (state.strokes.length && !last?.marks) readSoon();
+if (unseen()) readSoon();
+sayBefore();
 /** A drawing by its key in the address, as the people's page links to it: a whole one, or a doodle on its own. */
 async function fromAddress(): Promise<boolean> {
   const want = /^#(drawing|doodle)=(\w+)$/.exec(location.hash);
   if (!want) return false;
   history.replaceState(null, "", location.pathname + location.search);
-  const had = state.strokes.length > 0;
   try {
     const file = await kept<PeopleFile>("drawings"), d = file.diagrams.find((x) => x.key === want[2]), t = file.doodles.find((x) => x.key === want[2]);
-    if (d) putOnSheet(d);
-    else if (t) {
+    if (!d && !t) return false;
+    const had = swapIn(() => {
+      if (d) return putOnSheet(d);
+      if (!t) return;
       const w = pad.size.w - insets().left - insets().right, strokes = t.strokes.map((q) => ({ id: pad.nextId(), color: "ink", by: "mouse" as const, pts: unpacked(q, 2).map(([x, y]): Point => [x * 1.4 + w / 2 - 70, y * 1.4 + 150]) }));
       commit(strokes);
       state.marks = [{ kind: "thing", ids: strokes.map((s) => s.id), text: t.word, others: [], sure: 1 }];
+      known();
       read();
-    } else return false;
-    if (had) tell("Your own drawing is one Undo away.");
+    });
+    if (had) tell("Your own drawing is safe: Undo brings it back, and so does More.");
     return true;
   } catch {
     tell("That drawing did not load. Check the connection and try again.");

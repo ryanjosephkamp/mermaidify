@@ -42,10 +42,16 @@ export function kept<T>(name: "first" | "drawings", root = new URL("./", documen
   if (!files.has(at))
     files.set(
       at,
-      fetch(at).then((r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.json();
-      }),
+      fetch(at)
+        .then((r) => {
+          if (!r.ok) throw new Error(String(r.status));
+          return r.json();
+        })
+        .catch((e) => {
+          // One that failed is asked for again the next time.
+          files.delete(at);
+          throw e;
+        }),
     );
   return files.get(at) as Promise<T>;
 }

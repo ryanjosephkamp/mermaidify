@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { before, beforeEach, describe, test } from "node:test";
+import { gunzipSync } from "node:zlib";
 
+import { fromFile, MAX_STROKES, toFile } from "../src/app/drawing.ts";
+import type { DrawnStroke } from "../src/app/pad.ts";
+import { snapChosen } from "../src/app/tidy.ts";
 import { loadNets } from "../scripts/ink/nets.ts";
 import { findMarks, type Nets } from "../src/ink/mark.ts";
 import { nameOf, readInk } from "../src/ink/marks.ts";
@@ -44,5 +48,34 @@ describe("shapes that could pass for a doodle", () => {
     assert.deepEqual(marks.filter((m) => m.kind === "thing"), []);
     assert.equal(r.groups.length, 1);
     assert.equal(r.nodes.length, 1);
+  });
+});
+
+describe("a drawing kept in the browser or in a file", () => {
+  type Named = { strokes: (Point[] | { pts: Point[] })[] };
+  const people = JSON.parse(gunzipSync(readFileSync(new URL("./didi/named.json.gz", import.meta.url))).toString()) as Named[];
+  const drawn = (d: Named) => d.strokes.map((q, id): DrawnStroke => ({ id, color: "ink", by: "pen", pts: (Array.isArray(q) ? q : q.pts).map(([x, y]): Point => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]) }));
+  const says = (r: ReturnType<typeof readInk>) => ({ nodes: r.nodes.map((n) => [n.id, n.kind, nameOf(r, n.id)]), edges: r.edges.map((e) => [e.from, e.to, e.style, nameOf(r, e.id)]) });
+
+  test("reads the same when it comes back", () => {
+    for (const d of people.slice(0, 24)) {
+      const strokes = drawn(d), marks = findMarks(nets, strokes), back = fromFile(JSON.parse(JSON.stringify(toFile(strokes, {}, "", false, {}, {}, "flowchart", {}, marks))));
+      assert.ok(back.ok);
+      const again = back.file.marks!.map(({ of, ...m }) => ({ ...m, ids: of }));
+      assert.deepEqual(says(readInk(strokes, again)), says(readInk(strokes, marks)));
+    }
+  });
+
+  test("the page's own copy comes back whatever its size, and a file someone opens is held to a limit", () => {
+    const many = Array.from({ length: MAX_STROKES + 1 }, (_, id): DrawnStroke => ({ id, color: "ink", by: "pen", pts: [[id, 0], [id, 9]] })), file = toFile(many, {}, "", false);
+    assert.equal(fromFile(file).ok, false);
+    assert.equal(fromFile(file, true).ok, true);
+  });
+
+  test("Snap cleans the arrows and leaves the writing and the doodles as they were drawn", () => {
+    const strokes = opening().map((pts, id): DrawnStroke => ({ id, color: "ink", by: "pen", pts })), marks = findMarks(nets, strokes), r = readInk(strokes, marks);
+    const out = snapChosen(strokes, new Set(strokes.map((s) => s.id)), r, () => 9999), own = new Set(marks.flatMap((m) => (m.kind === "writing" || m.kind === "thing" ? m.ids : [])));
+    assert.ok(out.arrows >= 4 && own.size > 40);
+    for (const id of own) assert.deepEqual(out.strokes.find((s) => s.id === id)?.pts, strokes[id].pts);
   });
 });

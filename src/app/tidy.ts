@@ -6,6 +6,7 @@
  */
 import { oneStrokeArrow, trimHooks } from "../reader/arrows.ts";
 import { bbox, dist, pathLength, type Point } from "../reader/geometry.ts";
+import type { InkReading } from "../ink/marks.ts";
 import type { Reading, ReadShape } from "../reader/recognize.ts";
 import type { OutlineKind, ShapeKind } from "../reader/shapes.ts";
 import { cleanArrow, cleanOutline, snap } from "../reader/snap.ts";
@@ -21,14 +22,16 @@ const at = (p: readonly Point[], k: number): Point[] => p.map(([x, y]): Point =>
  * shapes it joins, with any look chosen for a shape in place of the one read). Strokes that fit no clean shape or
  * arrow stay as they are, and so do dotted and thick lines, which a clean line would make plain. A stroke that was a shape and its line
  * becomes two, the second with a new id from `next`: `from` gives each new id and the stroke it came from. Also gives
- * how many shapes, and how many arrows and lines, were made clean.
+ * how many shapes, and how many arrows and lines, were made clean. Writing and drawings of things stay as they are.
  */
 export function snapChosen(
   strokes: readonly DrawnStroke[],
-  chosen: ReadonlySet<number>,
-  m: Reading,
+  picks: ReadonlySet<number>,
+  m: Reading & Partial<Pick<InkReading, "written" | "things" | "notes">>,
   next: () => number,
 ): { strokes: DrawnStroke[]; from: Map<number, number>; shapes: number; arrows: number } {
+  const marks = [...Object.values(m.written ?? {}), ...Object.values(m.things ?? {}), ...(m.notes ?? [])], chosen = new Set(picks);
+  for (const k of marks) for (const id of k.ids) chosen.delete(id);
   /** What each replaced stroke becomes: one or more clean paths, or nothing when another clean stroke took its place. */
   const into = new Map<number, Point[][]>();
   const put = (id: number, pts: Point[]) => into.set(id, [...(into.get(id) ?? []), pts]);
