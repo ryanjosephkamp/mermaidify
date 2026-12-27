@@ -52,9 +52,10 @@ function sortSheet(nets: Nets, strokes: Ink, unit: number): Float32Array[] {
   if (!k.includes(THING) || k.some((x) => x === OUTLINE || x === LINE)) return p;
   const diagram = p.reduce((a, r) => a + r[OUTLINE] + r[LINE], 0) / p.length, named = nameThing(nets.things, strokes.filter((_, i) => k[i] === THING), 1)[0]?.p ?? 0;
   if (diagram + (strokes.length <= 2 ? 0.3 : 0) >= named + 0.5) return p;
-  // Shapes with a line from one to another, and nothing left over, are a diagram however much they look like an hourglass.
+  // Shapes with a line from one to another, and nothing left over, are a diagram however much they look like an hourglass,
+  // and so is one shape with a frame drawn around it, which could pass for a camera.
   const r = recognize(strokes.map((pts, id) => ({ id, pts: [...pts] })));
-  return !r.unused.length && r.edges.some((e) => e.from !== e.to) ? p : q;
+  return !r.unused.length && (r.edges.some((e) => e.from !== e.to) || (strokes.length === 2 && r.groups.length > 0)) ? p : q;
 }
 
 /** Sets of things that belong together, joined pair by pair. */
@@ -103,6 +104,8 @@ export function readWriting(nets: Nets, strokes: Ink): Omit<Mark, "ids" | "kind"
 
 /** How sure the sorter must be of a thing's strokes, or its name of the thing, for the strokes to be one and not the start of a shape. */
 const REAL = { strokes: 0.93, name: 0.6 };
+/** How sure its name must be when one stroke is all there is of it, and that stroke is a clean circle, box, or diamond. */
+const PLAIN = 0.8;
 
 export function findMarks(nets: Nets, strokes: readonly InkStroke[]): Mark[] {
   const all = strokes.filter((s) => s.pts.length > 0);
@@ -166,7 +169,8 @@ function marksFrom(nets: Nets, all: readonly InkStroke[], p: Float32Array[], px:
         // A bar or two is a slip of the pen, not a drawing.
         if (own.length <= 2 && own.every(straight)) continue;
         const guess = nameThing(nets.things, own);
-        if (ids.reduce((a, i) => a + p[i][THING], 0) / ids.length < REAL.strokes && (guess[0]?.p ?? 0) < REAL.name) {
+        const clean = own.length === 1 && recognize([{ pts: [...own[0]] }]).nodes.some((n) => n.kind === "circle" || n.kind === "rect" || n.kind === "diamond");
+        if ((guess[0]?.p ?? 0) < (clean ? PLAIN : ids.reduce((a, i) => a + p[i][THING], 0) / ids.length < REAL.strokes ? REAL.name : 0)) {
           doubt.push(...ids.filter((i) => p[i][THING] > 0));
           continue;
         }

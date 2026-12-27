@@ -499,7 +499,13 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
   };
   // Dashes in a row are one line, in the place of the dash drawn first; a row that joins no shapes is read dash by dash.
   const single = (o: Item): Line => ({ pts: o.pts, color: o.color, len: o.len, strokes: [o.index], joints: o.joints, known: o.part === "line" });
-  const rest = open.filter((o) => !used.has(o) && o.part !== "outline"), chains = dashChains(rest, (p, d) => nodes.some((s) => within(p, s, d)));
+  // A stroke taken for an outline that made no shape, and runs from one shape to another, is a line after all.
+  const nextTo = (p: Point) => nodes.find((s) => within(p, s, NEXT_TO));
+  const joins = (o: Item) => {
+    const a = nextTo(o.pts[0]), b = nextTo(o.pts[o.pts.length - 1]);
+    return !!a && !!b && a !== b;
+  };
+  const rest = open.filter((o) => !used.has(o) && (o.part !== "outline" || joins(o))), chains = dashChains(rest, (p, d) => nodes.some((s) => within(p, s, d)));
   const firstDash = new Map(chains.map((c) => [c.reduce((x, y) => (y.it.index < x.it.index ? y : x)).it, c]));
   const dashed = new Set(chains.flat().map((d) => d.it));
   const lines: Line[] = [];
@@ -693,7 +699,7 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
   };
   for (const h of loose) if (!late.has(h) && (heads.includes(h) ? headFor(h, edges) : veeHead(h))) late.add(h);
   for (const h of loose) if (!late.has(h)) unused.push(...h.strokes);
-  for (const o of open) if (o.part === "outline" && !used.has(o)) unused.push(o.index);
+  for (const o of open) if (o.part === "outline" && !used.has(o) && !rest.includes(o)) unused.push(o.index);
   // A line gone over again is one thick line: lines between the same shapes that run together, unless their heads
   // point opposite ways, as two arrows drawn close together do. Lines whose middles lie far apart are passed over
   // first, which keeps a drawing with many lines between two shapes quick.
@@ -923,6 +929,8 @@ function toTip(pts: Point[], head: readonly Point[]): Point[] {
 
 /** The most of a stroke known for a line that its head's barbs may take up. */
 const BARBS = 0.45;
+/** How near two shapes a stroke's ends must be for it to be a line between them, though it was taken for an outline. */
+const NEXT_TO = 24;
 /** How far apart the ends of a known outline may be, as a share of its size, for it to be a shape. */
 const OPEN = 0.6;
 /** The widest a closed arrowhead may be, drawn apart from its line or in the same stroke. */

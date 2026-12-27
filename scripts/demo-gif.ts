@@ -19,7 +19,7 @@ import { strokesIn, type Packed } from "../src/app/scenes.ts";
 import { bbox } from "../src/reader/geometry.ts";
 
 const [url = "http://localhost:4372/", out = "docs/demo.gif"] = process.argv.slice(2);
-const W = 1040, H = 640;
+const W = 1040, H = 760;
 const dir = mkdtempSync(join(tmpdir(), "mermaidify-gif-"));
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
@@ -45,10 +45,11 @@ const pointer = (type: string, x: number, y: number, buttons: number) =>
 
 // A drawing somebody might make, drawn in the middle of the sheet.
 const strokes = strokesIn(JSON.parse(readFileSync(join(import.meta.dirname, "../public/people/first.v1.json"), "utf8")) as Packed).map((s) => s.pts), b = bbox(strokes.flat());
-const x = 300 - b.cx, y = 300 - b.cy;
+// It fits between the header and the tools.
+const k = Math.min(1, 500 / b.h, 520 / b.w), x = 318 - b.cx * k, y = 318 - b.cy * k;
 await shot(0.8);
-for (const q of strokes) {
-  const pts = q.map(([a, c]) => [a + x, c + y]), chunk = Math.max(9, Math.ceil(pts.length / 2));
+for (const [n, q] of strokes.entries()) {
+  const pts = q.map(([a, c]) => [a * k + x, c * k + y]), chunk = Math.max(9, Math.ceil(pts.length / 2));
   await pointer("pointerdown", pts[0][0], pts[0][1], 1);
   for (let i = 1; i < pts.length; i++) {
     await pointer("pointermove", pts[i][0], pts[i][1], 1);
@@ -56,6 +57,12 @@ for (const q of strokes) {
   }
   await pointer("pointerup", pts[pts.length - 1][0], pts[pts.length - 1][1], 0);
   await shot(0.06);
+  // What is there so far is read as the hand rests between one part and the next.
+  const next = strokes[n + 1] && bbox(strokes[n + 1]), here = bbox(q);
+  if (next && Math.hypot(next.cx - here.cx, next.cy - here.cy) > 60) {
+    await page.waitForTimeout(1500);
+    await shot(0.16);
+  }
 }
 // Read, with its washes and its names; then turned into the diagram with the slider, a step a frame.
 await page.waitForFunction(() => /doodles/.test(document.getElementById("read")!.textContent ?? ""), null, { timeout: 30_000 });

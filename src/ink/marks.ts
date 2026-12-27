@@ -45,6 +45,18 @@ export function boxToLine(b: Box, line: readonly Point[]): number {
   for (const c of corners) m = Math.min(m, lineDist(c, line));
   return m;
 }
+/** Whether a line passes a box, which lies at its side and not off one of its ends. */
+function passes(b: Box, line: readonly Point[]): boolean {
+  const c: Point = [b.cx, b.cy], all = pathLength(line);
+  let near = Infinity, at = 0, gone = 0;
+  for (let i = 1; i < line.length; i++) {
+    const [x0, y0] = line[i - 1], dx = line[i][0] - x0, dy = line[i][1] - y0, l = Math.hypot(dx, dy), t = l ? Math.max(0, Math.min(1, ((c[0] - x0) * dx + (c[1] - y0) * dy) / (l * l))) : 0;
+    const d = Math.hypot(x0 + dx * t - c[0], y0 + dy * t - c[1]);
+    if (d < near) (near = d), (at = gone + t * l);
+    gone += l;
+  }
+  return at > all * 0.1 && at < all * 0.9;
+}
 /** A box drawn around a mark, as a hand would, so the reader finds a shape there. */
 function around(b: Box, m: number): Point[] {
   const x0 = b.x0 - m, y0 = b.y0 - m, x1 = b.x1 + m, y1 = b.y1 + m, out: Point[] = [], c: Point[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
@@ -162,8 +174,9 @@ export function readInk(strokes: readonly InkStroke[], marks: readonly Mark[], o
       notes.push(m);
       continue;
     }
-    const t = nearThing(m), own = t && placed.get(t);
-    if (own) {
+    // Beside a thing it is the thing's name, unless a line passes nearer: a word at a line's side is the line's.
+    const t = nearThing(m), own = t && placed.get(t), room = t ? boxGap(boxes.get(t)!, b) : 0;
+    if (own && !r.edges.some((e) => boxToLine(b, e.pts) < room && passes(b, e.pts))) {
       join(written, own, m);
       continue;
     }
