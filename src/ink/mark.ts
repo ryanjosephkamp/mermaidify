@@ -1,5 +1,5 @@
 /** Finds a drawing's marks: which strokes are writing and drawings of things, which belong together, and what each says or shows. */
-import { bbox, dist, inside, type Box, type Point } from "../reader/geometry.ts";
+import { bbox, dist, inside, pathLength, type Box, type Point } from "../reader/geometry.ts";
 import { drawnZoom, recognize } from "../reader/recognize.ts";
 import type { InkStroke, Mark } from "./marks.ts";
 import type { Net } from "./net.ts";
@@ -15,9 +15,14 @@ export interface Nets {
   things: Net;
   list: Lexicon | null;
 }
-const LINE = 1, WRITING = 2, THING = 3;
+const OUTLINE = 0, LINE = 1, WRITING = 2, THING = 3;
+/** How sure the sorter must be before the reader is told that a stroke is an outline, or a line. */
+export const SURE = { outline: 0.6, line: 0.6 };
 /** The most strokes sorted at once; a bigger drawing is sorted in parts, each with its neighbors around it. */
 const ONCE = 220, PART = 110;
+
+/** How many letters tall a straight stroke is when it can be no letter's. */
+const LONG = 2.6;
 
 function sortAll(net: Net, strokes: Ink, unit: number): Float32Array[] {
   if (strokes.length <= ONCE) return sort(net, strokes, unit);
@@ -80,9 +85,13 @@ export function findMarks(nets: Nets, strokes: readonly InkStroke[]): Mark[] {
   if (!all.length) return [];
   const zoom = drawnZoom(all), px = 1 / zoom, ink = all.map((s) => s.pts), p = sortAll(nets.sorter, ink, 100 * px), b = ink.map((s) => bbox(s));
   const kind = p.map((r) => r.indexOf(Math.max(...r)));
-  if (!kind.some((k) => k >= WRITING)) return [];
+  // A long straight stroke under a word is the line the word names, not an underline.
+  const hs = b.flatMap((x, i) => (kind[i] === WRITING ? [x.h] : [])).sort((x, y) => x - y), letter = Math.max(8 * px, hs[Math.floor(hs.length * 0.7)] ?? 0);
+  const straight = (q: readonly Point[]) => dist(q[0], q[q.length - 1]) > 0.88 * pathLength(q);
+  kind.forEach((k, i) => { if (k === WRITING && dist(ink[i][0], ink[i][ink[i].length - 1]) > letter * LONG && straight(ink[i])) (kind[i] = LINE), (p[i][LINE] = 1); });
   // With what is surely writing or a thing set aside, the shapes say which strokes share a place.
-  const shapes = () => { const rest = all.flatMap((_, i) => (kind[i] < WRITING ? [i] : [])); return { rest, r: recognize(rest.map((i) => all[i])) }; };
+  const part = (i: number) => (kind[i] === OUTLINE && p[i][OUTLINE] > SURE.outline ? "outline" : kind[i] === LINE && p[i][LINE] > SURE.line ? "line" : undefined);
+  const shapes = () => { const rest = all.flatMap((_, i) => (kind[i] < WRITING ? [i] : [])); return { rest, r: recognize(rest.map((i) => ({ ...all[i], part: part(i) }))) }; };
   let { rest, r } = shapes();
   const within = (i: number, poly: readonly Point[]) => ink[i].filter((q) => inside(q, poly)).length >= 0.8 * ink[i].length;
   let changed = false;
@@ -107,7 +116,7 @@ export function findMarks(nets: Nets, strokes: readonly InkStroke[]): Mark[] {
   const place = (i: number) => r.nodes.filter((n) => within(i, n.poly)).sort((x, y) => x.bb.w * x.bb.h - y.bb.w * y.bb.h)[0]?.id ?? "";
   const where = all.map((_, i) => (kind[i] >= WRITING ? place(i) : "")), out: Mark[] = [];
   for (const k of [WRITING, THING]) {
-    const idx = all.flatMap((_, i) => (kind[i] === k ? [i] : [])), hs = idx.map((i) => b[i].h).sort((x, y) => x - y), tall = Math.max(8 * px, hs[Math.floor(hs.length * 0.6)] ?? 0);
+    const idx = all.flatMap((_, i) => (kind[i] === k ? [i] : [])), high = idx.map((i) => b[i].h).sort((x, y) => x - y), tall = Math.max(8 * px, high[Math.floor(high.length * 0.6)] ?? 0);
     const groups = sets(idx.length, (x, y) => {
       const i = idx[x], j = idx[y];
       if (where[i] !== where[j]) return false;
@@ -122,10 +131,16 @@ export function findMarks(nets: Nets, strokes: readonly InkStroke[]): Mark[] {
         const m = readWriting(nets, own);
         if (m.text) out.push({ kind: "writing", ids: ids.map((i) => all[i].id), ...m });
       } else {
+        // A bar or two is a slip of the pen, not a drawing.
+        if (own.length <= 2 && own.every(straight)) continue;
         const guess = nameThing(nets.things, own);
         if (guess.length) out.push({ kind: "thing", ids: ids.map((i) => all[i].id), text: guess[0].name, others: guess.slice(1).map((x) => x.name), sure: guess[0].p });
       }
     }
+  }
+  for (const what of ["outline", "line"] as const) {
+    const ids = all.flatMap((s, i) => (part(i) === what ? [s.id] : []));
+    if (ids.length) out.push({ kind: what, ids, text: "", others: [], sure: SURE[what] });
   }
   return out;
 }

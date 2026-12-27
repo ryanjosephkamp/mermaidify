@@ -27,6 +27,8 @@ export interface Stroke {
    * any zoom, so the reader reads a drawing at the size it was drawn on screen; with no zoom, 1.
    */
   zoom?: number;
+  /** What the stroke is part of, where that is known already: a shape's outline, or a line and its head. */
+  part?: "outline" | "line";
 }
 
 export type Direction = "TD" | "BT" | "LR" | "RL";
@@ -108,6 +110,7 @@ interface Item {
   diag: number;
   /** Which ends of a line run on into a shape drawn in the same stroke, start then end. */
   joints?: [boolean, boolean];
+  part?: Stroke["part"];
 }
 interface Shape {
   kind: ShapeKind;
@@ -135,6 +138,8 @@ interface Line {
   /** The dashes a dotted line was drawn with. */
   dashes?: Item[];
   joints?: [boolean, boolean];
+  /** Whether it was known for a line from the start. */
+  known?: boolean;
 }
 interface Edge {
   from: Shape;
@@ -214,7 +219,7 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
     const len = pathLength(s.pts);
     if (!(len >= 8)) return;
     const bb = bbox(s.pts);
-    items.push({ index, color: s.color ?? "ink", pts: s.pts, len, bb, diag: Math.hypot(bb.w, bb.h) });
+    items.push({ index, color: s.color ?? "ink", pts: s.pts, len, bb, diag: Math.hypot(bb.w, bb.h), part: s.part });
   });
 
   // 1. A stroke that comes back to its start is a shape; a tiny one is an arrowhead. A shape drawn in the same stroke
@@ -242,7 +247,7 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
       open.push(line);
       continue;
     }
-    const c = closedFit(it.pts);
+    const c = it.part === "line" ? null : closedFit(it.pts);
     if (c) shapes.push(shapeOf(it.pts, c, it.color, [it.index]));
     else open.push(it);
   }
@@ -292,6 +297,7 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
   // A closed curl that starts and ends on another shape is a line back to that shape.
   const curls: Line[] = [];
   for (const c of shapes.slice()) {
+    if (c.strokes.some((i) => strokes[i].part === "outline")) continue;
     const a = c.pts[0], b = c.pts[c.pts.length - 1];
     const host = shapes.find((s) => s !== c && within(a, s, 8) && within(b, s, 8) && !holds(c, s) && !holds(s, c));
     if (host) {
@@ -306,17 +312,20 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
   const pool = open.filter(
     (o) =>
       o.len >= 20 &&
+      o.part !== "line" &&
       !shapes.some((s) => within(o.pts[0], s, 10) || within(o.pts[o.pts.length - 1], s, 10)) &&
       !(reaches(o.pts[0]) && reaches(o.pts[o.pts.length - 1])),
   );
-  for (const a of pool) {
+  // Strokes known to be outlines are put together first, however many a shape was drawn in and whatever stands near.
+  const known = open.filter((o) => o.part === "outline" && o.len >= 10);
+  for (const a of [...known, ...pool]) {
     if (used.has(a)) continue;
-    const chain = [a];
+    const chain = [a], sure = a.part === "outline", among = sure ? known : pool;
     let pts = a.pts.slice();
-    for (let step = 0; step < 3; step++) {
+    for (let step = 0; step < (sure ? 15 : 3); step++) {
       const head = pts[0], tail = pts[pts.length - 1], cb = bbox(pts), tol = Math.max(14, 0.18 * Math.hypot(cb.w, cb.h));
       let best: { b: Item; d: number; end: "head" | "tail"; rev: boolean } | null = null;
-      for (const b of pool) {
+      for (const b of among) {
         if (used.has(b) || chain.includes(b)) continue;
         const b0 = b.pts[0], b1 = b.pts[b.pts.length - 1];
         const options: [number, "head" | "tail", boolean][] = [
@@ -327,7 +336,15 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
         ];
         for (const [d, end, rev] of options) if (d < tol && (!best || d < best.d)) best = { b, d, end, rev };
       }
-      if (!best) break;
+      if (!best) {
+        // A known outline left open is a shape all the same when its ends are not far apart.
+        const c = sure && dist(head, tail) < OPEN * Math.hypot(cb.w, cb.h) && Math.min(cb.w, cb.h) >= 14 && classify(pts);
+        if (c) {
+          shapes.push(shapeOf(pts, c, a.color, chain.map((x) => x.index)));
+          chain.forEach((x) => used.add(x));
+        }
+        break;
+      }
       const bp = best.rev ? best.b.pts.slice().reverse() : best.b.pts;
       pts = best.end === "tail" ? pts.concat(bp) : bp.concat(pts);
       chain.push(best.b);
@@ -481,8 +498,8 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
     return undefined;
   };
   // Dashes in a row are one line, in the place of the dash drawn first; a row that joins no shapes is read dash by dash.
-  const single = (o: Item): Line => ({ pts: o.pts, color: o.color, len: o.len, strokes: [o.index], joints: o.joints });
-  const rest = open.filter((o) => !used.has(o)), chains = dashChains(rest, (p, d) => nodes.some((s) => within(p, s, d)));
+  const single = (o: Item): Line => ({ pts: o.pts, color: o.color, len: o.len, strokes: [o.index], joints: o.joints, known: o.part === "line" });
+  const rest = open.filter((o) => !used.has(o) && o.part !== "outline"), chains = dashChains(rest, (p, d) => nodes.some((s) => within(p, s, d)));
   const firstDash = new Map(chains.map((c) => [c.reduce((x, y) => (y.it.index < x.it.index ? y : x)).it, c]));
   const dashed = new Set(chains.flat().map((d) => d.it));
   const lines: Line[] = [];
@@ -514,6 +531,9 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
   const hooks = new Map<readonly Point[], ReturnType<typeof trimHooks>>();
   const trimmed = (line: Line) => {
     const p = line.pts, found = hooks.get(p) ?? hooks.set(p, trimHooks(p)).get(p)!, t = { ...found };
+    // A head drawn on past the line's end takes the line on to its tip.
+    if (t.headEnd) t.pts = toTip(t.pts, p.slice(-Math.max(0, p.length - t.pts.length)));
+    if (t.headStart) t.pts = toTip(t.pts.slice().reverse(), p.slice(0, Math.max(0, p.length - t.pts.length))).reverse();
     // Where a line runs on into the shape drawn in its stroke, the pen's turn into the outline is no head.
     if (line.joints?.[0] && t.headStart) [t.pts, t.headStart] = [[p[0], ...t.pts], false];
     if (line.joints?.[1] && t.headEnd) [t.pts, t.headEnd] = [[...t.pts, p[p.length - 1]], false];
@@ -521,7 +541,16 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
   };
   for (const line of lines) {
     const t = trimmed(line);
-    const a = line.host || attach(t.pts[0]), b = line.host || attach(t.pts[t.pts.length - 1]);
+    let a = line.host || attach(t.pts[0]), b = line.host || attach(t.pts[t.pts.length - 1]);
+    // A stroke known for a line whose end reaches nothing may end in a head's long barbs: it ends where they turn back.
+    if (line.known && line.len > 70 && !t.headEnd && !b) {
+      const cut = turnsBack(t.pts), at = cut && attach(cut[cut.length - 1]);
+      if (cut && at) [t.pts, t.headEnd, b] = [cut, true, at];
+    }
+    if (line.known && line.len > 70 && !t.headStart && !a) {
+      const cut = turnsBack(t.pts.slice().reverse()), at = cut && attach(cut[cut.length - 1]);
+      if (cut && at) [t.pts, t.headStart, a] = [cut.reverse(), true, at];
+    }
     const e: Edge = { from: a!, to: b!, pts: t.pts, headEnd: t.headEnd, headStart: t.headStart, color: line.color, line };
     // A "V" whose legs stop short of the shape they face is a head drawn past a line's end, not a loop on that shape.
     const floats = () => veeAt(t.pts) >= 0 && gap(t.pts[0], a!) > 10 && gap(t.pts[t.pts.length - 1], a!) > 10;
@@ -664,6 +693,7 @@ function read(strokes: readonly Stroke[], options: ReadOptions): Reading {
   };
   for (const h of loose) if (!late.has(h) && (heads.includes(h) ? headFor(h, edges) : veeHead(h))) late.add(h);
   for (const h of loose) if (!late.has(h)) unused.push(...h.strokes);
+  for (const o of open) if (o.part === "outline" && !used.has(o)) unused.push(o.index);
   // A line gone over again is one thick line: lines between the same shapes that run together, unless their heads
   // point opposite ways, as two arrows drawn close together do. Lines whose middles lie far apart are passed over
   // first, which keeps a drawing with many lines between two shapes quick.
@@ -865,6 +895,36 @@ function veePast(v: readonly Point[], at: number, line: readonly Point[], len: n
   return (mx - tip[0]) * ux + (my - tip[1]) * uy < 0;
 }
 
+/** A line up to where it turns sharply back on itself in its last part, or null when it never does. */
+function turnsBack(p: readonly Point[]): Point[] | null {
+  const len = pathLength(p), least = len * (1 - BARBS);
+  let walked = 0;
+  for (let i = 1; i < p.length - 1; i++) {
+    walked += dist(p[i - 1], p[i]);
+    if (walked < least || len - walked < 8) continue;
+    const a = walk(p, i, 16, -1), b = walk(p, i, 12, 1), ux = p[i][0] - a[0], uy = p[i][1] - a[1], vx = b[0] - p[i][0], vy = b[1] - p[i][1], n = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+    if (n > 0 && (ux * vx + uy * vy) / n < -0.5) return p.slice(0, i + 1);
+  }
+  return null;
+}
+
+/** A line, taken on to the farthest point straight ahead of its end among a head's points. */
+function toTip(pts: Point[], head: readonly Point[]): Point[] {
+  const n = pts.length - 1, p = pts[n], q = walk(pts, n, Math.max(24, 0.6 * pathLength(pts)), -1), l = dist(p, q);
+  if (l < 10) return pts;
+  const ux = (p[0] - q[0]) / l, uy = (p[1] - q[1]) / l;
+  let tip = p, most = 6;
+  for (const h of head) {
+    const x = h[0] - p[0], y = h[1] - p[1], ahead = x * ux + y * uy;
+    if (ahead > most && Math.abs(y * ux - x * uy) < 0.6 * ahead) [tip, most] = [h, ahead];
+  }
+  return tip === p ? pts : [...pts, tip];
+}
+
+/** The most of a stroke known for a line that its head's barbs may take up. */
+const BARBS = 0.45;
+/** How far apart the ends of a known outline may be, as a share of its size, for it to be a shape. */
+const OPEN = 0.6;
 /** The widest a closed arrowhead may be, drawn apart from its line or in the same stroke. */
 const HEAD_MAX = 50, SPLIT_HEAD_MAX = 80;
 /** The widest a short arrow drawn in one stroke can be and still come back near its start. */

@@ -1,7 +1,8 @@
 /**
  * Handwriting and drawings beside the shapes and lines. A mark is some of the drawing's strokes that together are a name
  * or a drawing of a thing. The reader reads the shapes and lines with the marks set aside, and each mark then goes to
- * the shape it is in or the line it is beside; one that stands alone becomes a shape of its own.
+ * the shape it is in or the line it is beside; one that stands alone becomes a shape of its own. A mark may also say
+ * only that strokes are surely outlines, or surely lines, which helps the reader put them together.
  */
 import { bbox, dist, inside, lineDist, pathLength, polyDist, type Box, type Point } from "../reader/geometry.ts";
 import { drawnZoom, recognize, type ReadOptions, type Reading, type ReadEdge, type ReadShape, type Stroke } from "../reader/recognize.ts";
@@ -10,7 +11,7 @@ export interface InkStroke extends Stroke {
   id: number;
 }
 export interface Mark {
-  kind: "writing" | "thing";
+  kind: "writing" | "thing" | "outline" | "line";
   /** The strokes it was drawn with, by id. */
   ids: number[];
   /** What it says, or the name of what it shows, and the next best answers. */
@@ -31,6 +32,9 @@ export interface InkReading extends Reading {
 
 /** How far a line's name may be from the line, a thing's name from the thing, and a line's end from a bare word, in screen pixels. */
 const BESIDE = 64, CAPTION = 44, TOUCH = 34, MARGIN = 9;
+
+/** The most of a word a line's end may have passed, as a share of the word's length, for the word to stand at that end. */
+const BEHIND = 0.4;
 
 const boxGap = (a: Box, b: Box) => Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.y0 - b.y1, b.y0 - a.y1, 0));
 /** How far a box is from a line: 0 when the line runs through it. */
@@ -73,7 +77,9 @@ function ringed(b: Box, loose: readonly (readonly [number, readonly Point[]])[],
 }
 
 export function readInk(strokes: readonly InkStroke[], marks: readonly Mark[], options: ReadOptions = {}): InkReading {
-  const at = new Map(strokes.map((s, i) => [s.id, i])), live = marks.map((m) => ({ ...m, ids: m.ids.filter((id) => at.has(id)) })).filter((m) => m.ids.length);
+  const at = new Map(strokes.map((s, i) => [s.id, i])), parts = new Map(marks.flatMap((m) => (m.kind === "outline" || m.kind === "line" ? m.ids.map((id) => [id, m.kind as "outline" | "line"] as const) : [])));
+  if (parts.size) strokes = strokes.map((s) => (parts.has(s.id) ? { ...s, part: parts.get(s.id) } : s));
+  const live = marks.filter((m) => m.kind === "writing" || m.kind === "thing").map((m) => ({ ...m, ids: m.ids.filter((id) => at.has(id)) })).filter((m) => m.ids.length);
   if (!live.length) return { ...recognize(strokes, options), written: {}, things: {}, notes: [], bare: [] };
   const set = new Set(live.flatMap((m) => m.ids)), plain = strokes.flatMap((s, i) => (set.has(s.id) ? [] : [i])), zoom = drawnZoom(strokes);
   const boxes = new Map(live.map((m) => [m, bbox(m.ids.flatMap((id) => strokes[at.get(id)!].pts))]));
@@ -105,10 +111,14 @@ export function readInk(strokes: readonly InkStroke[], marks: readonly Mark[], o
     return left.some((s) => {
       const l = pathLength(s.pts), n = s.pts.length - 1, from = (p: Point, way: readonly Point[]) => way.find((q) => dist(p, q) > Math.min(l * 0.3, reach(40))) ?? way[way.length - 1];
       return ([[s.pts[0], s.pts], [s.pts[n], [...s.pts].reverse()]] as const).some(([p, way]) => {
-        if (inside(p, box)) return true;
-        const d = polyDist(p, box);
+        const d = inside(p, box) ? 0 : polyDist(p, box);
         if (d >= reach(TOUCH)) return false;
-        const q = from(p, way), k = dist(p, q) || 1, on: Point = [p[0] + ((p[0] - q[0]) / k) * d * 1.3, p[1] + ((p[1] - q[1]) / k) * d * 1.3];
+        const q = from(p, way), k = dist(p, q) || 1;
+        // The word lies ahead of the line's end; one the line runs along or under is the line's own name.
+        const ahead = box.map((c) => ((c[0] - p[0]) * (p[0] - q[0]) + (c[1] - p[1]) * (p[1] - q[1])) / k), near = Math.min(...ahead), far = Math.max(...ahead);
+        if (-near > (far - near) * BEHIND) return false;
+        if (!d) return true;
+        const on: Point = [p[0] + ((p[0] - q[0]) / k) * d * 1.3, p[1] + ((p[1] - q[1]) / k) * d * 1.3];
         return inside(on, box) || polyDist(on, box) < reach(MARGIN);
       });
     });
