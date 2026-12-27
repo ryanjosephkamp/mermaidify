@@ -210,6 +210,22 @@ main {
   white-space: nowrap;
   cursor: default;
 }
+@media (max-width: 460px) {
+  .draw-page .sel-bar button {
+    padding: 0 7px;
+  }
+  .pad-chip {
+    width: calc(100% - var(--card, 0px) - 20px);
+    padding-block: 5px;
+    border-radius: 24px;
+    justify-content: space-between;
+    white-space: normal;
+  }
+  .pad-chip button {
+    flex: none;
+    max-width: 50%;
+  }
+}
 .pad-chip button {
   min-height: 34px;
   padding: 0 12px;
@@ -223,14 +239,15 @@ main {
 .sel-bar {
   position: absolute;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
   max-width: calc(100% - 16px);
   padding: 4px;
-  overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
   box-shadow: var(--shadow-card);
-  scrollbar-width: none;
 }
 .sel-bar button {
   min-height: 40px;
@@ -295,6 +312,10 @@ main {
 }
 .dock-wrap > * > * {
   pointer-events: auto;
+}
+/* An open menu lies over the header too, where the screen is that low. */
+.dock-wrap:has(.menu:not([hidden])) {
+  z-index: 31;
 }
 .read-row {
   display: flex;
@@ -719,13 +740,15 @@ main {
 .add-shapes button {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 9px;
+  gap: 8px;
+  padding: 0 7px;
   font-size: 0.92rem;
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 .add-shapes svg {
   flex: none;
-  width: 28px;
+  width: 26px;
   height: 20px;
   stroke-width: 1.5;
 }
@@ -804,6 +827,17 @@ main {
   flex-direction: column;
   min-height: 0;
   padding: 0 14px;
+}
+/* With a fault to show, or little height, what is under the code scrolls with it and never runs into the foot. */
+#panel-code {
+  padding-top: 3px;
+  overflow-y: auto;
+}
+#panel-code > * {
+  flex-shrink: 0;
+}
+#panel-code > .code-box {
+  flex-shrink: 1;
 }
 .panel .btn {
   align-self: flex-start;
@@ -1114,12 +1148,13 @@ main {
     white-space: nowrap;
   }
   .tide {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     gap: 8px;
     padding: 0 6px;
   }
   .tide input {
-    width: 100%;
+    flex: 1 1 0;
+    width: 0;
     min-width: 60px;
   }
   .tide span:last-of-type {
@@ -1135,9 +1170,21 @@ main {
     font-size: 0.88rem;
     white-space: nowrap;
   }
+  /* With larger words the diagram's own tools take a second row. */
+  .tray.diagram-only {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 60px;
+  }
+  .tray.diagram-only .tool.wide {
+    margin-left: auto;
+  }
   .tray .tool.wide {
     gap: 5px;
     padding: 0 6px;
+  }
+  .tray.diagram-only .rule {
+    display: none;
   }
 }
 @media (max-width: 760px) {
@@ -1164,7 +1211,7 @@ main {
   .dock {
     display: flex;
     width: auto;
-    max-width: none;
+    max-width: 100%;
     gap: 7px;
   }
   .dock-side,
@@ -1180,6 +1227,29 @@ main {
   .tool {
     width: 38px;
     height: 40px;
+  }
+  .tool.wide,
+  .code-toggle {
+    width: auto;
+  }
+  .tray.diagram-only {
+    flex-wrap: nowrap;
+    height: 50px;
+    min-height: 0;
+  }
+  .tray,
+  .tide {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .tide input {
+    flex: 0 1 190px;
+    min-width: 60px;
+  }
+  .tray .switch,
+  .tray .tool.wide {
+    flex: none;
+    white-space: nowrap;
   }
   .pen {
     width: 27px;
@@ -1197,7 +1267,7 @@ main {
   }
   .menu {
     bottom: 66px;
-    max-height: calc(100dvh - 76px);
+    max-height: calc(100dvh - 90px);
   }
   .pad-hint {
     top: 8px;
@@ -1212,6 +1282,21 @@ main {
 
 /* There, the card comes in from the side, beside what it names. */
 @media (max-height: 480px) and (min-width: 540px) and (max-width: 999px) {
+  .dock-go {
+    gap: 7px;
+  }
+  .code-toggle {
+    margin-left: 0;
+    padding: 0 14px;
+  }
+  .code-toggle span,
+  .tide span:last-of-type {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
   .card {
     top: 0;
     left: auto;
@@ -1254,6 +1339,10 @@ main {
   }
   .tool {
     width: 33px;
+  }
+  .tool.wide,
+  .code-toggle {
+    width: auto;
   }
   .pen,
   .pen svg {
@@ -1346,9 +1435,40 @@ main {
   }
 }
 
+@media (max-width: 400px) {
+  .tray .tool:not(.wide) {
+    width: 39px;
+  }
+}
 /* The narrowest phones: the same tools, closer together. */
 @media (max-width: 385px) {
-  .tray .tool {
+  /* The wave goes where there is no room for it beside the word. */
+  .go {
+    flex-wrap: wrap-reverse;
+    align-content: flex-end;
+    gap: 0 6px;
+    min-width: 0;
+    padding: 0 8px;
+    overflow: hidden;
+    font-size: min(1.1rem, 5vw);
+  }
+  .go svg {
+    width: 20px;
+    height: 56px;
+  }
+  .go span {
+    line-height: 56px;
+  }
+  .code-toggle {
+    padding: 0 13px;
+  }
+  .tide {
+    gap: 6px;
+  }
+  .sel-bar button {
+    font-size: 0.86rem;
+  }
+  .tray .tool:not(.wide) {
     width: 34px;
   }
   .tray .pen {
@@ -1364,5 +1484,21 @@ main {
   .tray .switch span:last-child,
   .tray .tool.wide {
     font-size: 0.82rem;
+  }
+}
+@media (max-width: 340px) {
+  .tray .tool:not(.wide) {
+    width: 32px;
+  }
+  .tray .pen,
+  .tray .pen svg {
+    width: 24px;
+  }
+  .add-shapes button {
+    gap: 6px;
+    padding: 0 4px;
+  }
+  .add-shapes svg {
+    width: 24px;
   }
 }

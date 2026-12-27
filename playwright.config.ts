@@ -3,6 +3,9 @@ import { defineConfig, devices } from "@playwright/test";
 /** The port the built site is served on for the tests: E2E_PORT, or 4372. */
 const port = Number(process.env.E2E_PORT) || 4372;
 
+/** Set WEBKIT to look at fit.spec.ts in Safari's engine too: to the path of a build of it, or to 1 for Playwright's own. */
+const webkit = process.env.WEBKIT ? { launchOptions: process.env.WEBKIT === "1" ? {} : { executablePath: process.env.WEBKIT } } : null;
+
 /** The built site, served the way a host serves it, at a phone's size and a computer's. */
 export default defineConfig({
   testDir: "e2e",
@@ -21,6 +24,12 @@ export default defineConfig({
   projects: [
     { name: "phone", use: { ...devices["Pixel 7"], browserName: "chromium" } },
     { name: "desktop", use: { browserName: "chromium", viewport: { width: 1280, height: 860 } } },
+    ...(webkit
+      ? [
+          { name: "phone-webkit", testMatch: "fit.spec.ts", use: { ...devices["iPhone 14"], ...webkit } },
+          { name: "desktop-webkit", testMatch: "fit.spec.ts", use: { ...devices["Desktop Safari"], ...webkit } },
+        ]
+      : []),
   ],
   webServer: {
     command: `npx vite preview --port ${port} --strictPort`,

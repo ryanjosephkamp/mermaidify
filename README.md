@@ -124,7 +124,7 @@ npm run build && npm run e2e # every page in Chromium, at a phone's size and a c
 npm run check                # all of it, with the type check
 ```
 
-The browser tests draw with pen, touch, and mouse events, and check reading as you draw, handwriting and doodles, the turn from ink to diagram, palm rejection, erasing, undo, naming shapes and lines, line styles, the saves, a saved drawing opened again, and the theme menu. `node scripts/brand.ts` redraws the icons and the link preview from `public/favicon.svg`, and `node scripts/demo-gif.ts` records the GIF above.
+The browser tests draw with pen, touch, and mouse events, and check reading as you draw, handwriting and doodles, the turn from ink to diagram, palm rejection, erasing, undo, naming shapes and lines, line styles, the saves, a saved drawing opened again, and the theme menu. `e2e/fit.spec.ts` opens every page and menu at twelve sizes, from a 320-pixel phone to a laptop, and on phones again with larger text, and fails when a button leaves the screen or its words leave the button; set `WEBKIT=1`, with `npx playwright install webkit`, to look in Safari's engine too. `node scripts/brand.ts` redraws the icons and the link preview from `public/favicon.svg`, and `node scripts/demo-gif.ts` records the GIF above.
 
 ## Layout
 

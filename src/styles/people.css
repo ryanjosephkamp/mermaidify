@@ -144,6 +144,7 @@
 .doodle-wall {
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   gap: 6px;
+  font-size: 0.86rem;
 }
 .doodle-wall a {
   display: flex;
@@ -153,8 +154,9 @@
   padding: 12px 4px 9px;
   border-radius: var(--radius);
   color: var(--ink-2);
-  font-size: 0.86rem;
   line-height: 1.25;
+  hyphens: auto;
+  overflow-wrap: anywhere;
   text-align: center;
   text-decoration: none;
 }
@@ -182,7 +184,8 @@
   .chart-grid {
     grid-auto-flow: column;
     grid-template-columns: none;
-    grid-auto-columns: min(84vw, 350px);
+    /* One whole card to a screen, and an edge of the next: never half of its Play button. */
+    grid-auto-columns: calc(100% + var(--gutter) - 20px);
     gap: 12px;
     margin-inline: calc(-1 * var(--gutter));
     padding: 4px var(--gutter) 22px;
@@ -209,10 +212,16 @@
     font-size: 1.02rem;
   }
   .doodle-wall {
-    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   }
   .doodle-wall canvas {
     width: 66px;
     height: 66px;
+  }
+}
+/* Where two cards fit side by side: on a phone held sideways, and on a small tablet. */
+@media (min-width: 640px) and (max-width: 860px) {
+  .chart-grid {
+    grid-auto-columns: calc((100% + var(--gutter) - 32px) / 2);
   }
 }

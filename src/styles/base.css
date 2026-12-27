@@ -42,7 +42,7 @@ a {
 .skip {
   position: absolute;
   left: 12px;
-  top: -80px;
+  bottom: calc(100% + 20px);
   z-index: 100;
   padding: 10px 16px;
   border-radius: 8px;
@@ -53,6 +53,7 @@ a {
 }
 .skip:focus {
   top: 12px;
+  bottom: auto;
 }
 
 /* ─── buttons ────────────────────────────────────────────────────────────── */

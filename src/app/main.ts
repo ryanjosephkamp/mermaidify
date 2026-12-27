@@ -1219,7 +1219,9 @@ async function draw() {
       err.hidden = true;
     } else {
       err.hidden = false;
-      err.textContent = "Mermaid can't read this yet: " + r.error;
+      // Where it stopped is what helps; the list of every sign it would have taken there is kept as the title.
+      err.textContent = "Mermaid can't read this yet: " + r.error.replace(/\s*-*\^?\s*Expecting [\s\S]*$/, "");
+      err.title = r.error;
       saves();
       return;
     }

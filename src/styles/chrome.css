@@ -172,6 +172,10 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
+  .site-theme-list {
+    left: auto;
+    right: 0;
+  }
 }
 /* On a narrow screen the links fold under a Menu button. A page with no script has no button, and its links stay. */
 @media (max-width: 760px) {
@@ -212,10 +216,6 @@
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
-  }
-  .site-theme-list {
-    left: auto;
-    right: 0;
   }
 }
 
