@@ -57,6 +57,9 @@ export interface Overlay {
   bare: Set<string>;
   /** Where each line's own note goes. */
   at?: Record<string, Point>;
+  /** A word over each shape in place of its letter in the code, and a color for it in place of its ink's, by its id. */
+  tags?: Record<string, string>;
+  tints?: Record<string, string>;
 }
 /** The page's colors and type, as the drawing uses them. */
 export interface Look {
@@ -274,11 +277,11 @@ export function createPad(canvas: HTMLCanvasElement, on: PadEvents) {
         const t = calm.matches ? 1 : Math.min(1, (now - born) / SPREAD), e = 1 - (1 - t) ** 3;
         if (t < 1) growing = true;
         if (overlay!.bare.has(n.id)) continue;
-        const color = soft(n.color);
+        const tint = overlay!.tints?.[n.id], color = tint ?? soft(n.color);
         c.save();
         trace(n.poly, c);
         c.closePath();
-        c.globalAlpha = (group ? 0.3 : 1) * (n.color === "ink" ? 1 : 0.16);
+        c.globalAlpha = (group ? 0.3 : 1) * (tint ? 0.3 : n.color === "ink" ? 1 : 0.16);
         if (t < 1) {
           c.clip();
           c.beginPath();
@@ -339,7 +342,7 @@ export function createPad(canvas: HTMLCanvasElement, on: PadEvents) {
       c.textAlign = "start";
       c.font = `500 ${10.5 * px}px ${L.mono}`;
       c.fillStyle = L.ink3;
-      c.fillText(s.id, s.bb.x0 + 1, s.bb.y0 - 6 * px);
+      c.fillText(overlay!.tags?.[s.id] ?? s.id, s.bb.x0 + 1, s.bb.y0 - 6 * px);
       const text = overlay!.says[s.id];
       if (text) say(c, text, [s.bb.cx, s.bb.y1 + 15 * px], px, overlay!.close.has(s.id));
     }
