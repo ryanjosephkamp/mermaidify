@@ -40,6 +40,13 @@
 .lead-acts a {
   text-decoration: none;
 }
+/* With larger words on a narrow phone, a long label takes a second line and the button stays on the page. */
+.lead-acts .btn {
+  max-width: 100%;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+}
 #lead {
   display: block;
   width: 100%;
