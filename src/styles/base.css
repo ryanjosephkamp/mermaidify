@@ -11,7 +11,7 @@ html {
 }
 body {
   margin: 0;
-  font: 400 1.0625rem/1.6 var(--font);
+  font: 430 1.0625rem/1.6 var(--font);
   background: var(--bg);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
@@ -42,17 +42,18 @@ a {
 .skip {
   position: absolute;
   left: 12px;
-  top: -80px;
+  bottom: calc(100% + 20px);
   z-index: 100;
   padding: 10px 16px;
   border-radius: 8px;
-  background: var(--bright);
-  color: var(--night);
+  background: var(--ink);
+  color: var(--bg);
   font-weight: 650;
   text-decoration: none;
 }
 .skip:focus {
   top: 12px;
+  bottom: auto;
 }
 
 /* ─── buttons ────────────────────────────────────────────────────────────── */
@@ -63,7 +64,7 @@ a {
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);

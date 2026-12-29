@@ -2,35 +2,37 @@
 import "../styles/tokens.css";
 import "../styles/base.css";
 import "../styles/chrome.css";
-import "../styles/draw.css";
+import "../styles/sheet.css";
 
-import { exampleStrokes } from "../example.ts";
-import { halfway, inside, lineDist, type Point } from "../reader/geometry.ts";
+import { thingName, withEmoji } from "../ink/emoji.ts";
+import { readInk, type InkReading, type Mark } from "../ink/marks.ts";
+import { bbox, halfway, inside, lineDist, type Point } from "../reader/geometry.ts";
 import { toMermaid, toStateMermaid } from "../reader/mermaid.ts";
-import { numberStates, recognize, type DiagramKind, type LineStyle, type Reading, type ReadEdge, type ReadShape, type StateRole } from "../reader/recognize.ts";
+import { numberStates, type DiagramKind, type LineStyle, type Reading, type ReadEdge, type ReadShape, type StateRole } from "../reader/recognize.ts";
 import { TEMPLATES as OUTLINES, type ShapeKind } from "../reader/shapes.ts";
 import { initChrome } from "../site/theme.ts";
-import { cancelRenders, loadMermaid, palette, render } from "./diagram.ts";
+import { createColors } from "./colors.ts";
+import { cancelRenders, loadMermaid, palette, render, type Icon } from "./diagram.ts";
 import { cut } from "./cut.ts";
-import { fromFile, keep, loadKept, toFile } from "./drawing.ts";
+import { type DrawingFile, fromFile, keep, keepAway, loadKept, putAway, toFile } from "./drawing.ts";
 import { embeddedFonts, portableSvg, saveFile, toPng } from "./export.ts";
+import { createHands } from "./hands.ts";
 import { cleanArrow } from "../reader/snap.ts";
 import { createPad, type ChooseBy, type DrawnStroke, type NameTag, type Tool } from "./pad.ts";
 import { boxOf, copyStrokes } from "./select.ts";
 import { ADDABLE, TEMPLATES, shapeParts, type AddKind, type Part } from "./templates.ts";
 import { keepOffline } from "../offline/register.ts";
 import { pack } from "./share.ts";
+import { kept, nameIn, openScene, unpacked, type Packed, type PeopleFile } from "./scenes.ts";
+import { createStage } from "./stage.ts";
+import { createWelcome } from "./welcome.ts";
+import { codeWith, pictured, picturesOf } from "./pictures.ts";
+import { join, targets } from "./tide.ts";
+import { createRunner } from "./run.ts";
 import { snapChosen } from "./tidy.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const INKS = [
-  { key: "ink", name: "Ink" },
-  { key: "green", name: "Green" },
-  { key: "blue", name: "Blue" },
-  { key: "red", name: "Red" },
-  { key: "amber", name: "Amber" },
-];
 const WORDS: Record<string, [string, string]> = {
   rect: ["box", "boxes"],
   subroutine: ["box in a box", "boxes in boxes"],
@@ -95,9 +97,14 @@ const state = {
   strokes: [] as DrawnStroke[],
   undo: [] as DrawnStroke[][],
   redo: [] as DrawnStroke[][],
-  reading: null as Reading | null,
+  reading: null as InkReading | null,
+  /** The strokes the reading was made from. */
+  readFrom: [] as DrawnStroke[],
+  /** What the drawing's writing says and its drawings show, as last found. */
+  marks: [] as Mark[],
   /** The strokes changed since the last reading. */
   stale: false,
+  /** The names typed, by shape or line id. An empty one puts away what was read. */
   labels: {} as Record<string, string>,
   /** The code was edited by hand, so the names no longer write it. */
   edited: false,
@@ -106,6 +113,8 @@ const state = {
   /** Read the drawing as a flowchart or as a state diagram. */
   diagram: "flowchart" as DiagramKind,
 };
+
+const PLACEHOLDER = $<HTMLTextAreaElement>("code").placeholder;
 
 // ─── the drawing ───────────────────────────────────────────────────────────
 const canvas = $<HTMLCanvasElement>("pad");
@@ -117,6 +126,9 @@ const pad = createPad(canvas, {
   // The hint over an empty drawing makes way as soon as the pen or a finger starts drawing.
   begin() {
     $("hint").hidden = true;
+    welcome.stop();
+    clearTimeout(timers.live);
+    if (handsOn) hands.warm();
   },
   select() {
     placeSelBar();
@@ -149,10 +161,10 @@ const pad = createPad(canvas, {
     if (!state.strokes.length) return;
     // A shape first, then a line, and only then the group around them, so a line inside a group can be named too. A
     // tap on none of them puts away what was read, if it is showing.
-    const at = (m: Reading) => shapeAt(p, "nodes", m) ?? lineAt(p, m) ?? shapeAt(p, "groups", m);
+    const at = (m: InkReading) => shapeAt(p, "nodes", m) ?? lineAt(p, m) ?? shapeAt(p, "groups", m);
     const fresh = !!state.reading && !state.stale;
     if (!at(fresh ? state.reading! : reading(state.diagram))) {
-      if (pad.overlaid) pad.setOverlay(null);
+      if (pad.overlaid && !live) pad.setOverlay(null);
       return;
     }
     if (state.edited) {
@@ -160,17 +172,18 @@ const pad = createPad(canvas, {
       return;
     }
     // What was read comes back, if it was put away, so the shape being named shows.
-    if (!fresh) mermaidify();
-    else if (!pad.overlaid) pad.setOverlay({ reading: state.reading!, labels: state.labels });
+    if (!fresh) read();
+    else if (!pad.overlaid) showRead();
     // A start or an end has no name, and Mermaid gives a choice none.
     const hit = at(state.reading!);
     if (hit && "role" in hit && hit.role === "dot") return;
     if (hit && "role" in hit && hit.role === "choice") tell("A choice has no name in a state diagram: Mermaid draws it as a small diamond.");
     else if (hit) openNameEditor(hit);
   },
-  // A tap on the bare drawing with any other tool puts away what was read too.
-  empty() {
-    if (pad.overlaid) pad.setOverlay(null);
+  // A tap on the diagram names what is there. On the bare drawing, one with any tool but the pen puts away what was read.
+  empty(p) {
+    if (stage.side === "diagram") tapDiagram(p);
+    else if (pad.overlaid && !live) pad.setOverlay(null);
   },
   penMode(on) {
     $("pen-chip").hidden = !on;
@@ -179,6 +192,7 @@ const pad = createPad(canvas, {
     const zoom = $("zoom");
     zoom.hidden = Math.abs(v.scale - 1) < 0.01;
     zoom.textContent = Math.round(v.scale * 100) + "%";
+    stage?.place();
     closeNameEditor(true);
     placeSelBar();
   },
@@ -196,10 +210,17 @@ function setStrokes(next: DrawnStroke[]) {
   state.stale = true;
   $("go").dataset.stale = String(next.length > 0);
   $("hint").hidden = next.length > 0;
+  if (next.length) {
+    welcome.stop(true);
+    code.placeholder = PLACEHOLDER;
+  }
   $<HTMLButtonElement>("undo").disabled = !state.undo.length;
   $<HTMLButtonElement>("clear").disabled = !next.length;
   $<HTMLButtonElement>("redo").disabled = !state.redo.length;
-  pad.setOverlay(null);
+  // While the page reads along, what was read stays until the next reading, a moment after the pen lifts.
+  if (!live || !next.length) pad.setOverlay(null);
+  if (stage.side === "diagram") stage.show("ink", 0);
+  readSoon();
   closeNameEditor(true);
   placeSelBar();
   persist();
@@ -236,7 +257,9 @@ function setTool(t: Tool) {
   state.tool = t;
   pad.setTool(t);
   const on = t === "cut" ? "erase" : t;
-  for (const b of toolButtons) b.setAttribute("aria-checked", String(b.dataset.tool === on));
+  if (stage.side === "diagram") stage.show("ink");
+  document.body.dataset.tool = on;
+  for (const b of toolButtons) b.setAttribute("aria-pressed", String(b.dataset.tool === on));
   toolMenu.open(false);
   placeSelBar();
 }
@@ -262,7 +285,7 @@ const toolMenu = {
     return !toolList.hidden;
   },
 };
-/** Opens the kinds of the eraser or the select tool under its button. */
+/** Opens the kinds of the eraser or the select tool over its button. */
 function openToolMenu(which: keyof typeof TOOL_KINDS, button: HTMLButtonElement, focus: boolean) {
   toolFor = which;
   const now = which === "eraser" ? eraseKind : chooseBy;
@@ -270,9 +293,9 @@ function openToolMenu(which: keyof typeof TOOL_KINDS, button: HTMLButtonElement,
   toolList.innerHTML = TOOL_KINDS[which]
     .map(([k, label, note]) => `<li role="none"><button type="button" role="menuitemradio" aria-checked="${k === now}" data-kind="${k}">${label}<small>${note}</small></button></li>`)
     .join("");
-  // Under its own button, within the bar.
+  // Over its own button, within the dock.
   const bar = button.closest(".tools")!.getBoundingClientRect(), at = button.getBoundingClientRect();
-  toolList.style.left = matchMedia("(max-width: 719px)").matches ? "" : `${Math.max(0, at.left - bar.left)}px`;
+  toolList.style.left = matchMedia("(max-width: 760px)").matches ? "" : `${Math.max(0, at.left - bar.left)}px`;
   for (const m of menus) m.open(false);
   toolMenu.open(true, focus);
 }
@@ -329,11 +352,12 @@ function placeSelBar() {
   selBar.hidden = state.tool !== "select" || (!chosen && !clip);
   if (selBar.hidden) return;
   const w = selBar.offsetWidth, h = selBar.offsetHeight, W = canvas.clientWidth, H = canvas.clientHeight;
-  let x = W / 2 - w / 2, y = 8;
+  const top = insets().top - 4, foot = H - insets().bottom;
+  let x = W / 2 - w / 2, y = top;
   if (k) {
     x = (k.x0 + k.x1) / 2 - w / 2;
-    y = k.turn[1] - 16 - h >= 4 ? k.turn[1] - 16 - h : k.y1 + 14;
-    if (y + h > H - 4) y = Math.max(4, Math.min(H - h - 4, k.y0 + 4));
+    y = k.turn[1] - 16 - h >= top ? k.turn[1] - 16 - h : Math.max(top, k.y1 + 14);
+    if (y + h > foot) y = Math.max(top, Math.min(foot - h, k.y0 + 4));
   }
   selBar.style.left = canvas.offsetLeft + Math.max(4, Math.min(W - w - 4, x)) + "px";
   selBar.style.top = canvas.offsetTop + y + "px";
@@ -410,15 +434,11 @@ selBar.addEventListener("click", (e) => {
   if (act) selAct(act);
 });
 const inks = $("inks");
-for (const ink of INKS) {
-  const id = "ink-" + ink.key;
-  inks.insertAdjacentHTML(
-    "beforeend",
-    `<input type="radio" name="ink" id="${id}" value="${ink.key}"${ink.key === "ink" ? " checked" : ""}><label for="${id}" title="${ink.name}"><span class="sr-only">${ink.name}</span><span class="swatch" style="background:var(--draw-${ink.key})"></span></label>`,
-  );
-}
-inks.addEventListener("change", (e) => {
-  state.color = (e.target as HTMLInputElement).value;
+// Picking up a pen draws with it, the one in hand already too.
+inks.addEventListener("click", (e) => {
+  const pen = (e.target as Element).closest<HTMLInputElement>("input");
+  if (!pen) return;
+  state.color = pen.value;
   pad.setColor(state.color);
   setTool("draw");
 });
@@ -426,7 +446,7 @@ $("fingers-draw").addEventListener("click", () => {
   pad.setPenMode(false);
   $("pen-chip").hidden = true;
 });
-$("zoom").addEventListener("click", () => pad.fitContent());
+$("zoom").addEventListener("click", () => (stage.side === "diagram" ? stage.fit() : pad.fitContent()));
 
 // ─── reading ───────────────────────────────────────────────────────────────
 /** The strokes each shape and line of the current reading was drawn with, as stroke ids, by shape or line id. */
@@ -460,8 +480,10 @@ let lineIds = new Set<string>();
 const namedStrokes = { shape: new Map<number, string>(), line: new Map<number, string>() };
 function remember(id: string, value: string) {
   const named = namedStrokes[lineIds.has(id) ? "line" : "shape"];
+  // Cleared, a name the page read stays away; where nothing was read, there is nothing to keep.
+  const keep = value.trim() !== "" || readName(id) !== "";
   for (const sid of strokesOf(id)) {
-    if (value.trim()) named.set(sid, value);
+    if (keep) named.set(sid, value);
     else named.delete(sid);
   }
 }
@@ -523,8 +545,8 @@ function carry(m: Reading): Carried {
   const roles: Record<string, StateRole> = {};
   for (const n of [...m.nodes, ...m.groups, ...m.edges]) {
     const ids = [...withIds.get(n.id)!], named = namedStrokes[m.edges.includes(n as ReadEdge) ? "line" : "shape"];
-    const name = ids.map((sid) => named.get(sid)).find(Boolean);
-    if (name) labels[n.id] = name;
+    const name = ids.map((sid) => named.get(sid)).find((v) => v !== undefined);
+    if (name !== undefined) labels[n.id] = name;
     if (m.nodes.includes(n as ReadShape)) {
       const kind = ids.map((sid) => shapedStrokes.get(sid)).find(Boolean);
       if (kind) shapes[n.id] = kind;
@@ -572,9 +594,41 @@ function carry(m: Reading): Carried {
   return { drawnWith: withIds, labels, shapes, lines, roles };
 }
 
-/** Reads the drawing. Code edited by hand is kept: only Rebuild from the drawing replaces it. */
-function mermaidify() {
-  const m = recognize(state.strokes, { diagram: state.diagram }), { labels, shapes, lines, roles, drawnWith: withIds } = carry(m);
+/** Finds writing and drawings of things in the drawing, off the page's main thread. */
+const hands = createHands(new URL("ink/", document.baseURI).href);
+const LIVE_KEY = "mermaidify.live", HANDS_KEY = "mermaidify.hands";
+/** Whether the page reads along as the pen lifts, and whether it reads writing and drawings of things. */
+let live = true, handsOn = true;
+try {
+  live = localStorage.getItem(LIVE_KEY) !== "off";
+  handsOn = localStorage.getItem(HANDS_KEY) !== "off";
+} catch {}
+
+/** What the page read for a shape's or a line's name: its writing, or the name of the thing drawn. */
+const readName = (id: string, m = state.reading) => m?.written[id]?.text || (m?.things[id] ? thingName(m.things[id].text) : "");
+/** A shape's or a line's name as it stands: the one typed, or else the one read. */
+const nameNow = (id: string) => state.labels[id] ?? readName(id);
+/** The names the code carries: each as it stands, with a drawn thing's emoji before it. */
+function codeNames(emoji = true): Record<string, string> {
+  const m = state.reading!, out: Record<string, string> = {};
+  for (const x of [...m.nodes, ...m.groups, ...m.edges]) {
+    const name = nameNow(x.id), thing = m.things[x.id];
+    out[x.id] = emoji && thing && (name.trim() || state.labels[x.id] === undefined) ? withEmoji(thing.text, name) : name;
+  }
+  return out;
+}
+
+/** The strokes whose writing and things `state.marks` holds. When they are not the drawing's, it is still to be read whole. */
+let seen: readonly DrawnStroke[] | null = null;
+const unseen = () => handsOn && state.strokes.length > 0 && seen !== state.strokes;
+/** A stroke being drawn, or a name being written: a new reading would take the shapes' letters from under it. */
+const busy = () => pad.pressing || !!editing || !!document.activeElement?.closest("#names input");
+
+/** The drawing as it stands, read with the writing and the things found in it so far. */
+const readAs = (diagram: DiagramKind): InkReading => readInk(state.strokes, handsOn ? state.marks : [], { diagram });
+/** Reads the drawing at once. Code edited by hand is kept: only Rebuild from the drawing replaces it. */
+function read() {
+  const m = readAs(state.diagram), { labels, shapes, lines, roles, drawnWith: withIds } = carry(m);
   drawnWith = withIds;
   lineIds = new Set(m.edges.map((e) => e.id));
   readKinds = new Map(m.nodes.map((n) => [n.id, n.kind]));
@@ -591,19 +645,97 @@ function mermaidify() {
     numberStates(m.nodes);
   }
   state.reading = m;
+  state.readFrom = state.strokes;
   state.labels = labels;
   for (const [id, value] of Object.entries(labels)) remember(id, value);
   state.stale = false;
   $("go").dataset.stale = "false";
-  readLine(m);
-  if (state.edited) {
-    // First, so a short line under the drawing cuts what was read rather than this.
-    $("read").querySelector("span")!.insertAdjacentHTML("afterbegin", '<span class="kept">Your own code is kept; Rebuild from the drawing replaces it.</span> ');
-    persist();
-  } else writeCode();
+  sayRead(m);
+  if (state.edited) persist();
+  else writeCode();
   names();
-  pad.setOverlay({ reading: m, labels });
+  showRead();
   showNameTags();
+}
+/** What was read, on the drawing: the colors of what is understood, and what each name says. */
+function showRead() {
+  const m = state.reading;
+  if (!m || state.stale) return;
+  const says: Record<string, string> = {}, close = new Set<string>(), at: Record<string, Point> = {}, byId = new Map(state.strokes.map((s) => [s.id, s]));
+  for (const x of [...m.nodes, ...m.groups, ...m.edges]) {
+    const mark = m.written[x.id] ?? m.things[x.id];
+    if (!mark || state.labels[x.id] !== undefined || ("role" in x && (x.role === "dot" || x.role === "choice"))) continue;
+    says[x.id] = m.things[x.id] ? withEmoji(m.things[x.id].text, readName(x.id)) : mark.text;
+    if (mark.sure < (mark.kind === "writing" ? 0.7 : 0.5)) close.add(x.id);
+    const own = mark.ids.flatMap((id) => byId.get(id)?.pts ?? []);
+    if ("from" in x && own.length) {
+      const b = bbox(own);
+      at[x.id] = [b.cx, b.y1 + 14];
+    }
+  }
+  pad.setOverlay({ reading: m, of: state.readFrom, says, close, bare: new Set(m.bare), at });
+}
+/**
+ * Finds the writing and the things, then reads the drawing with them. The drawing may change while they are found: then
+ * this reading is dropped, as the change brings its own.
+ */
+async function understand(asked = false): Promise<boolean> {
+  const strokes = state.strokes;
+  if (handsOn && strokes.length) {
+    const loading = hands.state !== "ready";
+    if (loading) debounce("loading", () => strokes === state.strokes && tell("Getting ready to read your writing…"), 500);
+    // A slow connection does not hold the drawing up: it is read without its writing, and again once that can be.
+    const marks = await Promise.race([hands.marks(strokes), new Promise<undefined>((r) => loading && setTimeout(r, 9000))]);
+    clearTimeout(timers.loading);
+    if (strokes !== state.strokes) return false;
+    if (asked ? pad.pressing : busy()) {
+      readSoon();
+      return false;
+    }
+    if (marks) [state.marks, seen] = [settle(marks), strokes];
+    else if (marks === undefined) hands.marks(strokes).then((late) => late && strokes === state.strokes && readLate());
+  }
+  if (asked ? pad.pressing : busy()) {
+    readSoon();
+    return false;
+  }
+  read();
+  return true;
+}
+/** While the page reads along: reads a moment after the pen lifts, never while it is down or a name is being written. */
+function readSoon() {
+  if (!live || restoring || !state.strokes.length) return clearTimeout(timers.live);
+  debounce("live", () => (busy() ? readSoon() : void understand()), 380);
+}
+/** Reads the drawing again, once its writing could be read after all. */
+function readLate() {
+  if (busy()) debounce("late", readLate, 380);
+  else if (unseen()) void understand();
+}
+/** The drawings of things a person picked another name for, by their strokes: the pick outlasts new readings. */
+const settledMarks = new Map<string, string>();
+function settle(marks: Mark[]): Mark[] {
+  return marks.map((m) => {
+    const t = m.kind === "thing" ? settledMarks.get(m.ids.join()) : undefined;
+    return t && t !== m.text ? { ...m, text: t, others: [m.text, ...m.others.filter((o) => o !== t)], sure: 1 } : m;
+  });
+}
+let going = false;
+/** Reads the drawing and turns it into its diagram, on the same sheet. */
+async function mermaidify() {
+  if (going) return;
+  going = true;
+  clearTimeout(timers.live);
+  closeNameEditor(true);
+  try {
+    if ((state.stale || !state.reading || unseen()) && !(await understand(true))) return;
+    if (!pad.overlaid) showRead();
+    if (state.edited && state.reading) sayRead(state.reading);
+    await draw();
+    if (shown) stage.show("diagram");
+  } finally {
+    going = false;
+  }
 }
 /** A plain message on the line under the drawing. */
 function tell(text: string) {
@@ -611,7 +743,14 @@ function tell(text: string) {
   span.textContent = text;
   $("read").replaceChildren(span);
 }
-function readLine(m: Reading) {
+/** What was read, on the line under the drawing, after what became of code edited by hand. */
+function sayRead(m: InkReading) {
+  readLine(m);
+  if (handsOn && hands.state === "failed") $("read").querySelector("span")!.insertAdjacentText("beforeend", " Writing can't be read right now; tap a shape to name it.");
+  // First, so a short line cuts what was read rather than this.
+  if (state.edited) $("read").querySelector("span")!.insertAdjacentHTML("afterbegin", '<span class="kept">Your own code is kept; Rebuild from the drawing replaces it.</span> ');
+}
+function readLine(m: InkReading) {
   const kinds: Record<string, number> = {};
   for (const n of m.nodes) kinds[n.kind] = (kinds[n.kind] || 0) + 1;
   const parts = Object.entries(kinds).map(([k, n]) => plural(n, ...WORDS[k]));
@@ -630,34 +769,64 @@ function readLine(m: Reading) {
     if (m.groups.length) bits.push(plural(m.groups.length, "group", "groups"));
     bits.push(plural(arrows, "arrow", "arrows") + (styled.length ? ` (${styled.map(([k, n]) => `${n} ${k}`).join(", ")})` : "") + pointed);
   }
+  const words = Object.keys(m.written).length, things = Object.keys(m.things).length;
+  if (words) bits.push(plural(words, "written name", "written names"));
+  if (things) bits.push(plural(things, "doodle", "doodles"));
   if (m.loops) bits.push(`<strong>${plural(m.loops, "loop", "loops")}</strong>`);
   if (m.unused.length) bits.push(`${plural(m.unused.length, "mark", "marks")} left out, shaded on the drawing`);
   if (unsure) bits.push(`${plural(unsure, "shape", "shapes")} hard to read`);
-  $("read").innerHTML = `<span>Read ${bits.join(" · ")}.</span> <span class="ms">${m.ms.toFixed(1)} ms</span> <a class="to-result" href="#result">See the diagram</a>`;
+  $("read").innerHTML = `<span>Read ${bits.join(" · ")}.</span> <span class="ms">${m.ms.toFixed(1)} ms</span>`;
 }
 $("go").addEventListener("click", () => {
   if (!state.strokes.length) {
     tell("Draw something first, or load the example from More.");
     return;
   }
-  mermaidify();
+  void mermaidify();
 });
-/** Whether the outlines of what was read show on the drawing: a box under it, and the same switch in More. */
+$("back").addEventListener("click", () => setTool("draw"));
+const checked = (act: string, on: boolean) => document.querySelector(`[data-act="${act}"]`)!.setAttribute("aria-checked", String(on));
+/** Whether what was read shows on the drawing. */
+let outlines = true;
 function showOutlines(on: boolean) {
+  outlines = on;
   pad.setShowOverlay(on);
-  $<HTMLInputElement>("show-read").checked = on;
-  document.querySelector('[data-act="outlines"]')!.setAttribute("aria-checked", String(on));
+  checked("outlines", on);
 }
-$<HTMLInputElement>("show-read").addEventListener("change", (e) => showOutlines((e.target as HTMLInputElement).checked));
-/** Reads the drawing as a flowchart or as a state diagram: the menu under the diagram and the one in More agree. */
-function setDiagram(kind: DiagramKind, read: boolean) {
+const keepSwitch = (key: string, on: boolean) => {
+  try {
+    if (on) localStorage.removeItem(key);
+    else localStorage.setItem(key, "off");
+  } catch {}
+};
+/** Whether the page reads along as the pen lifts, or only when asked. */
+function setLive(on: boolean) {
+  live = on;
+  checked("live", on);
+  keepSwitch(LIVE_KEY, on);
+  if (on) readSoon();
+}
+/** Whether writing and drawings of things are read, or only shapes and lines. */
+function setHands(on: boolean) {
+  handsOn = on;
+  checked("hands", on);
+  keepSwitch(HANDS_KEY, on);
+  if (state.strokes.length && !restoring) void understand();
+}
+checked("live", live);
+checked("hands", handsOn);
+/** Reads the drawing as a flowchart or as a state diagram: the menu in the card and the one in More agree. */
+function setDiagram(kind: DiagramKind, again: boolean) {
   const changed = state.diagram !== kind;
   state.diagram = kind;
   $<HTMLSelectElement>("diagram-kind").value = kind;
   for (const b of document.querySelectorAll('[data-act="flowchart"], [data-act="state"]')) b.setAttribute("aria-checked", String(b.getAttribute("data-act") === kind));
-  if (!changed || !read) return;
+  if (!changed || !again) return;
   // Code edited by hand stays as it is; the reading, the names, and Rebuild follow the new kind.
-  if (state.strokes.length) mermaidify();
+  if (state.strokes.length) {
+    read();
+    if (stage.side === "diagram") debounce("draw", draw, 0);
+  }
   persist();
 }
 $<HTMLSelectElement>("diagram-kind").addEventListener("change", (e) => setDiagram((e.target as HTMLSelectElement).value === "state" ? "state" : "flowchart", true));
@@ -696,19 +865,23 @@ function showNameTags() {
   const named = state.strokes.some((s) => namedStrokes.shape.has(s.id) || namedStrokes.line.has(s.id));
   if (!named || !namesOn) return pad.setNames([]);
   const fresh = !!state.reading && !state.stale, m = fresh ? state.reading! : reading(state.diagram);
-  const labels = fresh ? state.labels : carry(m).labels, tags: NameTag[] = [];
+  const labels = fresh ? state.labels : carry(m).labels, tags: NameTag[] = [], instead: number[] = [];
   const ids = (idx: number[]) => idx.flatMap((i) => (state.strokes[i] ? [state.strokes[i].id] : []));
   for (const s of [...m.nodes, ...m.groups]) {
     const text = labels[s.id]?.trim();
+    // Writing under a name typed in its place steps back.
+    if (labels[s.id] !== undefined && m.written[s.id] && text !== m.written[s.id].text) instead.push(...m.written[s.id].ids);
     // A start or an end has no name, and Mermaid gives a choice in a state diagram none.
-    if (!text || s.role === "dot" || s.role === "choice") continue;
-    tags.push({ strokes: ids(s.strokes), at: [s.bb.cx, m.groups.includes(s) ? s.bb.y0 + 16 : s.bb.cy], text, w: s.bb.w, line: false });
+    if (!text || s.role === "dot" || s.role === "choice" || text === m.written[s.id]?.text) continue;
+    const under = m.groups.includes(s) ? s.bb.y0 + 16 : m.things[s.id] ? s.bb.y1 + 15 : s.bb.cy;
+    tags.push({ strokes: ids(s.strokes), at: [s.bb.cx, under], text, w: s.bb.w, line: false });
   }
   for (const e of m.edges) {
-    const text = labels[e.id]?.trim();
-    if (text && e.pts.length > 1) tags.push({ strokes: ids(e.strokes), at: halfway(e.pts), text, w: 180, line: true });
+    const text = labels[e.id]?.trim(), own = m.written[e.id];
+    if (labels[e.id] !== undefined && own && text !== own.text) instead.push(...own.ids);
+    if (text && text !== own?.text && e.pts.length > 1) tags.push({ strokes: ids(e.strokes), at: halfway(e.pts), text, w: 180, line: true });
   }
-  pad.setNames(tags);
+  pad.setNames(tags, instead);
 }
 function setNamesOn(on: boolean) {
   namesOn = on;
@@ -725,7 +898,7 @@ function setNamesOn(on: boolean) {
 function setName(id: string, value: string) {
   state.labels[id] = value;
   remember(id, value);
-  if (state.reading && !state.stale) pad.setOverlay({ reading: state.reading, labels: state.labels });
+  showRead();
   debounce("names", showNameTags, 60);
   const input = document.getElementById("name-" + id) as HTMLInputElement | null;
   if (input && input.value !== value) input.value = value;
@@ -755,7 +928,7 @@ function setKind(id: string, kind: ShapeKind) {
   rememberKind(id, kind);
   document.getElementById("name-" + id)?.setAttribute("aria-label", `Name for ${id}, ${WORDS[kind][0]}`);
   if (!state.stale) {
-    pad.setOverlay({ reading: state.reading!, labels: state.labels });
+    showRead();
     readLine(state.reading!);
   }
   if (!state.edited) writeCode();
@@ -770,7 +943,7 @@ function setRole(id: string, role: StateRole) {
   rememberRole(id, role);
   names();
   if (!state.stale) {
-    pad.setOverlay({ reading: m, labels: state.labels });
+    showRead();
     readLine(m);
   }
   if (!state.edited) writeCode();
@@ -791,7 +964,7 @@ function names() {
     tag.className = "tag";
     tag.textContent = s.role === "dot" ? "●" : s.id;
     input.id = "name-" + s.id;
-    input.value = nameless ? "" : (state.labels[s.id] ?? "");
+    input.value = nameless ? "" : nameNow(s.id);
     input.placeholder = nameless ? "No name" : s.label;
     input.autocomplete = "off";
     input.disabled = state.edited || nameless;
@@ -833,7 +1006,7 @@ function names() {
     const end = (id: string) => (m.nodes.find((n) => n.id === id)?.role === "dot" ? "●" : id);
     tag.textContent = `${end(e.from)}${e.both ? "↔" : "→"}${end(e.to)}`;
     input.id = "name-" + e.id;
-    input.value = state.labels[e.id] ?? "";
+    input.value = nameNow(e.id);
     input.placeholder = "No name";
     input.autocomplete = "off";
     input.disabled = state.edited;
@@ -868,7 +1041,7 @@ const namesNote = () =>
 
 // The name editor over the drawing.
 const editor = $<HTMLFormElement>("name-edit"), editorInput = $<HTMLInputElement>("name-input");
-let editing: ReadShape | ReadEdge | null = null;
+let editing: ReadShape | ReadEdge | null = null, opened = "";
 /** Opens the name box over a shape, or over the middle of a line. */
 function openNameEditor(s: ReadShape | ReadEdge) {
   if (state.edited) {
@@ -877,23 +1050,63 @@ function openNameEditor(s: ReadShape | ReadEdge) {
   }
   closeNameEditor(true);
   editing = s;
-  const line = "pts" in s && "from" in s, at = line ? halfway(s.pts) : ([s.bb.cx, s.bb.cy] as Point);
-  const wrap = $("pad-wrap").getBoundingClientRect(), [x, y] = pad.toScreen(at);
+  const line = "pts" in s && "from" in s, there = stage.side === "diagram" ? stage.scene?.twins.find((w) => w.id === s.id) : undefined;
+  const own = there && there.to.length ? bbox(there.to) : null;
+  const at: Point = there?.label?.at ?? (own ? [own.cx, own.cy] : line ? halfway(s.pts) : [s.bb.cx, s.bb.cy]);
+  const wrap = $("pad-wrap").getBoundingClientRect(), [x, y] = pad.toScreen(at), right = wrap.width - insets().right;
   // Room to write a name with a pen, as well as to type one.
-  const w = Math.min(wrap.width - 16, Math.max(200, line ? 0 : s.bb.w * pad.view.scale));
-  editor.style.width = w + "px";
-  editor.style.left = Math.max(8, Math.min(wrap.width - w - 8, x - w / 2)) + "px";
-  editor.style.top = Math.max(8, Math.min(wrap.height - 52, y - 22)) + "px";
+  const w = Math.min(right - 16, Math.max(210, line ? 0 : (own?.w ?? s.bb.w) * pad.view.scale));
   $("name-label").textContent = line ? `Name for the ${state.diagram === "state" ? "transition" : "line"} from ${ends(s)}` : `Name for ${s.id}`;
-  editorInput.value = state.labels[s.id] ?? "";
+  editorInput.value = opened = nameNow(s.id);
   editorInput.placeholder = line ? "Name this line" : s.label;
+  // What else the writing or the drawing might be, one tap away.
+  const m = state.reading!, thing = m.things[s.id], mark = m.written[s.id] ?? thing, now = editorInput.value.trim();
+  const others = mark ? [mark.text, ...mark.others].map((t) => (mark === thing ? thingName(t) : t)).filter((t, i, all) => t !== now && all.indexOf(t) === i).slice(0, 5) : [];
+  picks.replaceChildren(
+    ...others.map((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = mark === thing ? withEmoji(mark.others[mark.others.findIndex((o) => thingName(o) === t)] ?? mark.text, t) : t;
+      b.dataset.pick = t;
+      return b;
+    }),
+  );
+  picks.hidden = !others.length;
   editor.hidden = false;
+  editor.style.width = w + "px";
+  editor.style.left = Math.max(8, Math.min(right - w - 8, x - w / 2)) + "px";
+  editor.style.top = Math.max(insets().top, Math.min(wrap.height - insets().bottom - editor.offsetHeight, y - 23)) + "px";
   editorInput.focus({ preventScroll: true });
   editorInput.select();
 }
+const picks = $("name-picks");
+/** Takes another reading of the writing or the drawing: a drawing's emoji and picture follow it. */
+function pick(id: string, text: string) {
+  const m = state.reading!, thing = m.things[id];
+  if (thing && !m.written[id]) {
+    const t = [thing.text, ...thing.others].find((o) => thingName(o) === text)!, kept = state.marks.find((k) => k.kind === "thing" && k.ids.join() === thing.ids.join());
+    for (const k of new Set([thing, kept])) if (k) Object.assign(k, { others: [k.text, ...k.others.filter((o) => o !== t)], text: t, sure: 1 });
+    delete state.labels[id];
+    for (const sid of strokesOf(id)) namedStrokes.shape.delete(sid);
+    settledMarks.set(thing.ids.join(), t);
+    names();
+    showRead();
+    readLine(m);
+    if (!state.edited) writeCode();
+    persist();
+  } else setName(id, text);
+}
+picks.addEventListener("pointerdown", (e) => e.preventDefault());
+picks.addEventListener("click", (e) => {
+  const text = (e.target as Element).closest<HTMLButtonElement>("[data-pick]")?.dataset.pick;
+  if (!text || !editing) return;
+  const id = editing.id;
+  closeNameEditor(false);
+  pick(id, text);
+});
 function closeNameEditor(save: boolean) {
   if (!editing) return;
-  if (save) setName(editing.id, editorInput.value);
+  if (save && editorInput.value !== opened) setName(editing.id, editorInput.value);
   editing = null;
   editor.hidden = true;
 }
@@ -908,22 +1121,43 @@ editorInput.addEventListener("keydown", (e) => {
     canvas.focus();
   }
 });
-editorInput.addEventListener("blur", () => closeNameEditor(true));
+editorInput.addEventListener("blur", (e) => !editor.contains(e.relatedTarget as Node) && closeNameEditor(true));
 // The drawing keeps focus from moving on a press, so the name being typed is kept here, before the press is handled.
-canvas.addEventListener("pointerdown", () => closeNameEditor(true), { capture: true });
+canvas.addEventListener("pointerdown", () => (closeNameEditor(true), document.activeElement?.closest<HTMLElement>("#names input")?.blur()), { capture: true });
 
 // ─── the code and the diagram ──────────────────────────────────────────────
-const code = $<HTMLTextAreaElement>("code"), diagram = $("diagram");
+const code = $<HTMLTextAreaElement>("code"), diagram = $("diagram"), paintCode = createColors(code, $("code-colors"));
+const PICTURES_KEY = "mermaidify.pictures";
+let picturesOn = false;
+try {
+  picturesOn = localStorage.getItem(PICTURES_KEY) === "on";
+} catch {}
+/** The drawing's own pictures of things, by the id of the shape each stands in. */
+const doodles = () => picturesOf(state.reading, state.strokes, pad.look().draw);
 function writeCodeText() {
-  if (!state.reading) return;
-  code.value = (state.reading.diagram === "state" ? toStateMermaid : toMermaid)(state.reading, { labels: state.labels });
+  const m = state.reading;
+  if (!m) return;
+  const own = picturesOn ? doodles() : {};
+  code.value = m.diagram === "state" ? toStateMermaid(m, { labels: codeNames() }) : toMermaid(m, { labels: codeNames(), shape: (id, name) => own[id] && pictured(id, own[id], name.replace(/^\p{Extended_Pictographic}\S* /u, ""), true) });
   setEdited(false);
+  paintCode(true);
+  $("pictures-row").hidden = m.diagram === "state" || !Object.keys(m.things).length;
   persist();
+}
+/** The code as this page draws it: with the drawings of things standing in their shapes, whatever the code box says of them. */
+function shownCode(): { text: string; icons?: Record<string, Icon> } {
+  const m = state.reading;
+  if (state.edited || !m || m.diagram === "state") return { text: code.value.trim() };
+  const own = doodles();
+  if (!Object.keys(own).length) return { text: code.value.trim() };
+  return { text: codeWith(m, own, codeNames(false)), icons: own };
 }
 function writeCode() {
   if (!state.reading) return;
   writeCodeText();
-  draw();
+  // On the ink's side the diagram waits for a pause, so it never holds up the pen.
+  if (stage.side === "diagram") draw();
+  else debounce("draw", () => (pad.pressing ? debounce("draw", draw, 700) : void draw()), 700);
 }
 function setEdited(on: boolean) {
   state.edited = on;
@@ -933,82 +1167,104 @@ function setEdited(on: boolean) {
 }
 code.addEventListener("input", () => {
   setEdited(true);
-  debounce("draw", draw, 350);
+  paintCode(false);
+  // Code written by hand is a diagram's, so its diagram comes forward.
+  debounce("draw", () => draw().then(() => shown && stage.side === "ink" && stage.show("diagram", state.strokes.length ? undefined : 0)), 350);
   persist();
 });
 $("rebuild").addEventListener("click", () => {
   setEdited(false);
-  if ((state.stale || !state.reading) && state.strokes.length) mermaidify();
+  if ((state.stale || !state.reading) && state.strokes.length) read();
   else writeCode();
 });
 
-let shown: SVGSVGElement | null = null;
+let shown: SVGSVGElement | null = null, shownKey = "";
+/** Draws the code as its diagram, on the sheet's other side. */
 async function draw() {
-  const text = code.value.trim();
+  clearTimeout(timers.draw);
   const err = $("mm-error");
-  if (!text) {
+  if (!code.value.trim()) {
     cancelRenders();
     diagram.classList.remove("is-busy");
-    diagram.innerHTML = '<p class="empty">The diagram appears here after Mermaidify.</p>';
+    diagram.innerHTML = "";
     shown = null;
+    shownKey = "";
+    stage.setScene(null);
     err.hidden = true;
     saves();
     return;
   }
-  diagram.classList.add("is-busy");
-  let r;
-  try {
-    r = await render(text, { handDrawn: $<HTMLInputElement>("hand").checked });
-  } catch {
+  const { text, icons } = shownCode(), handDrawn = $<HTMLInputElement>("hand").checked, key = [text, handDrawn, JSON.stringify(icons), JSON.stringify(palette())].join("\n");
+  if (key !== shownKey) {
+    diagram.classList.add("is-busy");
+    let r;
+    try {
+      r = await render(text, { handDrawn }, icons);
+    } catch {
+      diagram.classList.remove("is-busy");
+      shown = null;
+      shownKey = "";
+      tell("Mermaid did not load, so the code is all there is for now. Check the connection and press Mermaidify again, or reload the page.");
+      saves();
+      return;
+    }
+    if ("stale" in r) return;
     diagram.classList.remove("is-busy");
-    diagram.innerHTML = '<p class="empty">Mermaid did not load, so the code is all there is for now. Check the connection and press Mermaidify again, or reload the page.</p>';
-    shown = null;
-    saves();
-    return;
+    if (r.ok) {
+      diagram.innerHTML = r.svg;
+      shown = diagram.querySelector("svg");
+      shownKey = key;
+      const vb = shown!.viewBox.baseVal;
+      Object.assign(shown!.style, { width: vb.width + "px", height: vb.height + "px" });
+      err.hidden = true;
+    } else {
+      err.hidden = false;
+      // Where it stopped is what helps; the list of every sign it would have taken there is kept as the title.
+      err.textContent = "Mermaid can't read this yet: " + r.error.replace(/\s*-*\^?\s*Expecting [\s\S]*$/, "");
+      err.title = r.error;
+      saves();
+      return;
+    }
   }
-  if ("stale" in r) return;
-  diagram.classList.remove("is-busy");
-  if (r.ok) {
-    diagram.innerHTML = r.svg;
-    shown = diagram.querySelector("svg");
+  // The code is again what the diagram shows, so nothing is left to draw, or to say of what it was in between.
+  else {
+    cancelRenders();
+    diagram.classList.remove("is-busy");
     err.hidden = true;
-  } else {
-    err.hidden = false;
-    err.textContent = "Mermaid can't read this yet: " + r.error;
+  }
+  if (shown) {
+    const fresh = state.reading && !state.stale, m = fresh ? state.reading! : EMPTY, all = [...m.nodes, ...m.groups];
+    stage.setScene(join(m, fresh ? state.strokes : [], targets(m, shown, (id) => nameNow(id) || all.find((n) => n.id === id)?.label || "")));
   }
   saves();
 }
+/** No drawing: for a diagram whose code was only typed. */
+const EMPTY: InkReading = { diagram: "flowchart", direction: "TD", nodes: [], groups: [], edges: [], unused: [], loops: 0, ms: 0, written: {}, things: {}, notes: [], bare: [] };
 $("hand").addEventListener("change", draw);
-/** The line a name in the diagram belongs to: Mermaid marks it "L_" and its ends, so among lines between those two shapes, the one with that name. */
-function lineOf(label: Element): string | undefined {
-  const m = state.reading, hit = /^L_([A-Za-z0-9]+)_([A-Za-z0-9]+)_\d+$/.exec(label.getAttribute("data-id") ?? "");
-  if (!m || !hit) return;
-  const between = m.edges.filter((e) => (e.from === hit[1] && e.to === hit[2]) || (e.both && e.from === hit[2] && e.to === hit[1]));
-  const text = label.textContent?.trim() ?? "";
-  return (between.find((e) => (state.labels[e.id] ?? "").trim() === text) ?? between[0])?.id;
-}
-/** The transition a name in a state diagram belongs to: Mermaid numbers them in its own order, so the one with that name. */
-function transitionOf(label: Element): string | undefined {
-  const text = label.textContent?.trim() ?? "";
-  return text ? state.reading?.edges.find((e) => (state.labels[e.id] ?? "").trim() === text)?.id : undefined;
-}
-// A tap on a shape in the diagram, or on a line's name, goes to its name.
-diagram.addEventListener("click", (e) => {
-  // Mermaid marks a shape "node", or "rough-node" in the hand-drawn look, a group "cluster" (a composite state
-  // "statediagram-cluster"), and a line's name "edgeLabel". A state's id reads "state-A-0".
-  const g = (e.target as Element).closest("g.node, g.rough-node, g.cluster, g.statediagram-cluster, g.edgeLabel");
-  if (!g) return;
-  const raw = g.getAttribute("data-id") || g.id || "", hit = /(?:flowchart|state)-([A-Za-z0-9_]+)-\d+$/.exec(raw);
-  const label = g.matches("g.edgeLabel") ? g.querySelector("[data-id]") : null;
-  const states = state.reading?.diagram === "state";
-  const id = label ? (states ? transitionOf(g) : lineOf(label)) : hit ? hit[1] : (/([A-Za-z0-9_]+)$/.exec(raw) || [])[1];
-  const input = id ? (document.getElementById("name-" + id) as HTMLInputElement | null) : null;
-  if (input && !input.disabled) {
-    input.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    input.focus({ preventScroll: true });
-    input.select();
-  }
+canvas.addEventListener("pointermove", (e) => {
+  if (stage.side !== "diagram" || e.pointerType === "touch" || e.buttons) return;
+  const r = canvas.getBoundingClientRect(), v = pad.view;
+  canvas.classList.toggle("is-over", !!atDiagram([(e.clientX - r.left - v.x) / v.scale, (e.clientY - r.top - v.y) / v.scale]));
 });
+/** The shape in the diagram at a point, or the line or the line's name. */
+function atDiagram(p: Point) {
+  const m = state.reading, twins = stage.scene?.twins ?? [];
+  if (!m || stage.at < 0.5) return undefined;
+  const all = [...m.nodes, ...m.groups, ...m.edges], reach = 14 / pad.view.scale;
+  const boxed = twins.filter((w) => w.kind !== "edge" && (inside(p, w.to) || (w.label && Math.abs(p[0] - w.label.at[0]) < 60 && Math.abs(p[1] - w.label.at[1]) < 14))).sort((a, b) => Number(a.kind === "group") - Number(b.kind === "group"));
+  const named = twins.find((w) => w.kind === "edge" && w.label && Math.abs(p[0] - w.label.at[0]) < 10 + w.label.size * 0.32 * Math.max(...w.label.text.map((t) => t.length)) && Math.abs(p[1] - w.label.at[1]) < 14);
+  const line = twins.filter((w) => w.kind === "edge").map((w) => [lineDist(p, w.to), w] as const).sort((a, b) => a[0] - b[0])[0];
+  const hit = named ?? (boxed[0]?.kind === "node" ? boxed[0] : line && line[0] < reach ? line[1] : boxed[0]), s = hit && all.find((x) => x.id === hit.id);
+  return s && "role" in s && s.role === "dot" ? undefined : s;
+}
+/** A tap on a shape in the diagram, or on a line or its name, opens its name there. */
+function tapDiagram(p: Point) {
+  const s = atDiagram(p);
+  if (!s) return;
+  if (runner.on) return void runner.help(s.id);
+  if ("role" in s && s.role === "choice") tell("A choice has no name in a state diagram: Mermaid draws it as a small diamond.");
+  else openNameEditor(s);
+}
 
 // ─── copying and saving ────────────────────────────────────────────────────
 /** A saved file's name, after the diagram the code is: a state diagram, or a flowchart. */
@@ -1043,13 +1299,13 @@ async function offer(name: string, blob: Blob) {
 const base = () => new URL("./", document.baseURI);
 $("save-svg").addEventListener("click", () => {
   if (!shown) return;
-  const p = portableSvg(shown, palette().surface);
+  const p = portableSvg(shown, palette().paper);
   offer(fileName("svg"), new Blob([p.text], { type: "image/svg+xml" }));
 });
 $("save-png").addEventListener("click", async () => {
   if (!shown) return;
   try {
-    const p = portableSvg(shown, palette().surface, await embeddedFonts(base()));
+    const p = portableSvg(shown, palette().paper, await embeddedFonts(base()));
     await offer(fileName("png"), await toPng(p, 2));
   } catch {
     say("save-status", "The PNG could not be made here. Save SVG still works.");
@@ -1086,7 +1342,7 @@ $("save-mmd").addEventListener("click", () => offer(fileName("mmd"), new Blob([c
 // ─── the More menu ─────────────────────────────────────────────────────────
 /** A button that opens a menu under it: arrow keys move through the menu, and Escape, Tab, or a press elsewhere close it. */
 function menuOf(button: HTMLButtonElement, list: HTMLElement) {
-  const items = () => Array.from(list.querySelectorAll<HTMLButtonElement>("[role^=menuitem]"));
+  const items = () => Array.from(list.querySelectorAll<HTMLButtonElement>("li:not([hidden]) > [role^=menuitem], :not(li) > [role^=menuitem]"));
   const open = (on: boolean, focus = true) => {
     list.hidden = !on;
     button.setAttribute("aria-expanded", String(on));
@@ -1221,10 +1477,16 @@ moreList.addEventListener("click", (e) => {
   if (!act) return;
   openMore(false);
   more.focus();
-  if (act === "example") loadExample();
+  if (act === "example") void loadExample();
+  if (act === "before") bringBack();
   if (act === "fit") pad.fitContent();
+  if (act === "live") setLive(!live);
+  if (act === "hands") setHands(!handsOn);
+  if (act === "full") setFull(!isFull());
+  if (act === "about") about.showModal();
+  if (act === "clear") clearAll();
   if (act === "snap") setSnap(!snapOn);
-  if (act === "outlines") showOutlines(!$<HTMLInputElement>("show-read").checked);
+  if (act === "outlines") showOutlines(!outlines);
   if (act === "names") setNamesOn(!namesOn);
   if (act === "flowchart" || act === "state") setDiagram(act, true);
   if (act === "save-drawing") saveDrawing();
@@ -1239,19 +1501,70 @@ function clearAll() {
   tell("Cleared. Undo brings the drawing back.");
   names();
 }
-function loadExample() {
-  const w = Math.max(320, Math.min(pad.size.w, 520));
-  // A fresh start: nothing carries over from the drawing it replaces, and the example is a flowchart.
+/** What the sheet holds was read before it came, so it is not read again. */
+function known() {
+  seen = state.strokes;
+  clearTimeout(timers.live);
+}
+/** The drawing as a file, as it stands. */
+function fileNow() {
+  const { labels, shapes, lines, roles } = choices();
+  return toFile(state.strokes, labels, code.value, state.edited, shapes, lines, state.diagram, roles, handsOn ? state.marks : [], unseen());
+}
+/** The person's own drawing while another, not changed yet, is on the sheet: it stays the one kept in this browser. */
+let guest: { own: DrawingFile; from: readonly DrawnStroke[]; strokes: readonly DrawnStroke[]; code: string } | null = null;
+const untouched = () => !!guest && guest.strokes === state.strokes && guest.code === code.value && !state.edited;
+/** Puts another drawing on the sheet, and keeps the person's own: put away at once when the other comes to stay. */
+function swapIn(put: () => void, stays = false): boolean {
+  const was = untouched() ? guest! : { own: state.strokes.length || code.value.trim() ? fileNow() : null, from: state.strokes };
+  if (was !== guest) (unkept = true), keepNow();
+  guest = null;
+  put();
+  if (was.own && stays) keepAway([was.own, ...putAway()]);
+  else if (was.own) guest = { own: was.own, from: was.from, strokes: state.strokes, code: code.value };
+  sayBefore();
+  return !!was.own;
+}
+const sayBefore = () => ($("before").hidden = !guest && !putAway().length);
+/** Brings back the drawing put away last. What is on the sheet goes behind the others, so asking again goes round them. */
+function bringBack() {
+  const all = guest ? [guest.own, ...putAway()] : putAway(), now = untouched() || (!state.strokes.length && !code.value.trim()) ? [] : [fileNow()];
+  if (!all.length) return;
+  guest = null;
+  keepAway([...all.slice(1), ...now]);
+  restore(all[0]);
+  persist();
+  sayBefore();
+  tell("Your earlier drawing is back.");
+}
+/** Puts a kept drawing on the sheet, in place of what is there. Undo brings that back. */
+function putOnSheet(d: Packed) {
+  const { strokes } = openScene(d), ids = strokes.map(() => pad.nextId());
+  // A fresh start: nothing carries over from the drawing it replaces, and these are all flowcharts.
   state.reading = null;
   setDiagram("flowchart", false);
   setEdited(false);
-  commit(exampleStrokes(w).map((s) => ({ id: pad.nextId(), color: s.color ?? "ink", pts: s.pts, by: "mouse" as const })));
+  if (stage.side === "diagram") stage.show("ink", 0);
+  commit(strokes.map((s, i) => ({ ...s, id: ids[i], by: "mouse" as const })));
+  state.marks = d.marks.map((m) => ({ ...m, ids: m.ids.map((i) => ids[i]) }));
+  known();
   pad.resetView();
   pad.fitContent();
-  mermaidify();
+  read();
 }
-$("hint-example").addEventListener("click", loadExample);
-$("clear").addEventListener("click", clearAll);
+async function loadExample() {
+  try {
+    const d = await kept<Packed>("first");
+    swapIn(() => putOnSheet(d));
+  } catch {
+    tell("The example did not load. Check the connection and try again.");
+  }
+}
+$("hint-example").addEventListener("click", () => void loadExample());
+$("hint-again").addEventListener("click", () => {
+  $("hint-again").hidden = true;
+  void welcome.play();
+});
 function stamp() {
   const d = new Date(), two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
@@ -1261,9 +1574,8 @@ function saveDrawing() {
     tell("There is no drawing to save yet.");
     return;
   }
-  if (state.stale && !state.edited) mermaidify();
-  const { labels, shapes, lines, roles } = choices();
-  const file = toFile(state.strokes, labels, code.value, state.edited, shapes, lines, state.diagram, roles);
+  if (state.stale && !state.edited) read();
+  const file = fileNow();
   offer(`drawing-${stamp()}.json`, new Blob([JSON.stringify(file)], { type: "application/json" }));
 }
 $<HTMLInputElement>("open-file").addEventListener("change", async (e) => {
@@ -1286,7 +1598,7 @@ $<HTMLInputElement>("open-file").addEventListener("change", async (e) => {
     tell(r.error);
     return;
   }
-  restore(r.file);
+  swapIn(() => restore(r.file), true);
   tell(`Opened ${f.name}.`);
 });
 
@@ -1296,9 +1608,13 @@ function restore(file: NonNullable<ReturnType<typeof loadKept>>) {
   setDiagram(file.diagram ?? "flowchart", false);
   setEdited(false);
   commit(file.strokes.map((s) => ({ id: pad.nextId(), color: s.color, pts: s.pts, by: s.by, open: s.open, zoom: s.zoom, group: s.group })));
+  // What its writing says comes back with it, so it reads the same at once.
+  state.marks = (file.marks ?? []).map(({ of, ...m }) => ({ ...m, ids: of.flatMap((i) => state.strokes[i]?.id ?? []) }));
+  for (const m of state.marks) if (m.kind === "thing" && m.sure === 1) settledMarks.set(m.ids.join(), m.text);
+  if (file.marks && !file.unread) known();
   pad.fitContent();
   if (file.strokes.length) {
-    mermaidify();
+    read();
     for (const [k, v] of Object.entries(file.labels))
       if (drawnWith.has(k)) {
         state.labels[k] = v;
@@ -1327,14 +1643,17 @@ function restore(file: NonNullable<ReturnType<typeof loadKept>>) {
       numberStates(state.reading!.nodes);
     } else keepRoles(file.roles ?? {});
     readLine(state.reading!);
-    pad.setOverlay({ reading: state.reading!, labels: state.labels });
+    showRead();
+    showNameTags();
     names();
     writeCode();
   }
   if (file.edited || !file.strokes.length) {
     code.value = file.mermaid;
+    paintCode(false);
     setEdited(file.strokes.length > 0);
-    draw();
+    // With no drawing, the code's diagram is all there is to show.
+    draw().then(() => !state.strokes.length && shown && stage.show("diagram", 0));
   }
 }
 
@@ -1356,54 +1675,134 @@ function setSnap(on: boolean) {
 setSnap(snapOn);
 setNamesOn(namesOn);
 
-/**
- * Full screen gives the drawing the whole window, with the tools above it and what was read below. Where the browser
- * allows it, the browser's own bars go too; leaving the browser's full screen leaves this one.
- */
-// The toolbar's height, for fitting the drawing under it on a phone on its side.
-const toolbar = document.querySelector<HTMLElement>(".toolbar")!;
-new ResizeObserver(() => document.documentElement.style.setProperty("--toolbar", toolbar.offsetHeight + "px")).observe(toolbar);
+// ─── the sheet's layout ────────────────────────────────────────────────────
+const stage = createStage(pad, diagram, $<HTMLInputElement>("tide"), {
+  side(to) {
+    document.body.dataset.view = to;
+    pad.setTool(to === "diagram" ? "hand" : state.tool);
+    closeNameEditor(true);
+    placeSelBar();
+    layout();
+    runner.stop();
+  },
+});
+const runner = createRunner(pad, stage, $("run-board"), $<HTMLButtonElement>("run"), (id) => nameNow(id) || id, () => {
+  layout();
+  stage.fit();
+});
+const wide = matchMedia("(min-width: 1000px)"), side = matchMedia("(min-width: 540px) and (max-width: 999px) and (max-height: 480px)"), card = $("result"), dockWrap = document.querySelector<HTMLElement>(".dock-wrap")!;
+/** What the header, the dock, and the card cover of the sheet, so a drawing fitted to the screen is clear of them. */
+function insets() {
+  const open = document.body.classList.contains("has-card") && !isFull(), foot = dockWrap.offsetHeight + (stage.side === "ink" && live ? 28 : 6);
+  return {
+    left: 0,
+    top: isFull() ? 8 : 64,
+    right: !open ? 0 : wide.matches ? 404 : side.matches ? card.offsetWidth : 0,
+    bottom: open && !wide.matches && !side.matches ? card.offsetHeight : foot,
+  };
+}
+/** The empty sheet's drawing plays beside the words on a wide sheet, and under them on a narrow one. */
+const welcome = createWelcome(
+  pad,
+  () => {
+    const i = insets(), box = canvas.getBoundingClientRect(), hint = $("hint").getBoundingClientRect(), w = box.width - i.left - i.right, h = box.height - i.top - i.bottom, m = 14;
+    return w > 820 ? { x: i.left + w * 0.45, y: i.top + 20, w: w * 0.5, h: h - 40 } : { x: i.left + m, y: hint.bottom - box.top + 6, w: w - 2 * m, h: Math.max(120, box.height - i.bottom - (hint.bottom - box.top) - 14) };
+  },
+  {
+    // Its code stands in the code box until there is a drawing, as its placeholder.
+    stands: ({ reading: m }) => (code.placeholder = toMermaid(m, { labels: Object.fromEntries([...m.nodes, ...m.edges].map((x) => [x.id, m.things[x.id] ? withEmoji(m.things[x.id].text, nameIn(m, x.id)) : nameIn(m, x.id)])) })),
+    over: () => void ($("hint-again").hidden = false),
+  },
+);
+const layout = () => pad.setInsets(insets());
+/** The room on the sheet changed, as when a phone turns or the card opens: the diagram fits what is left. */
+function refit() {
+  layout();
+  if (stage.side === "diagram") stage.fit();
+}
+/** The card stands beside the sheet on a wide screen, with the code over the names; on a narrow one it comes up over the sheet's foot, with a tab for each. */
+const tabs = [$("tab-code"), $("tab-names")], panels = [$("panel-code"), $("panel-names")];
+let tab = 0;
+const both = matchMedia("(min-width: 1000px) and (min-height: 640px)");
+function showTab(i: number) {
+  tab = i;
+  card.classList.toggle("is-both", both.matches);
+  tabs.forEach((t, k) => {
+    t.setAttribute("aria-selected", String(k === i));
+    t.tabIndex = k === i ? 0 : -1;
+  });
+  panels.forEach((p, k) => (p.hidden = !both.matches && k !== i));
+}
+tabs.forEach((t, i) => {
+  t.addEventListener("click", () => showTab(i));
+  t.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    showTab(1 - i);
+    tabs[1 - i].focus();
+  });
+});
+function setCard(on: boolean) {
+  document.body.classList.toggle("no-card", !on);
+  document.body.classList.toggle("has-card", on);
+  $("card-toggle").setAttribute("aria-expanded", String(on));
+  card.inert = !on;
+  refit();
+}
+$("card-toggle").addEventListener("click", () => {
+  setCard(!document.body.classList.contains("has-card"));
+  $("card-close").focus({ preventScroll: true });
+});
+$("card-close").addEventListener("click", () => {
+  setCard(false);
+  $("card-toggle").focus({ preventScroll: true });
+});
+card.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || wide.matches) return;
+  e.preventDefault();
+  setCard(false);
+});
+for (const m of [wide, both]) m.addEventListener("change", () => (setCard(wide.matches), showTab(tab)));
+setCard(wide.matches);
+showTab(0);
+side.addEventListener("change", refit);
+new ResizeObserver(layout).observe(dockWrap);
+new ResizeObserver(refit).observe(canvas);
+const about = $<HTMLDialogElement>("about");
+about.addEventListener("click", (e) => (e.target === about || (e.target as Element).closest(".about-close")) && about.close());
+const pictures = $<HTMLInputElement>("pictures");
+pictures.checked = picturesOn;
+pictures.addEventListener("change", () => {
+  picturesOn = pictures.checked;
+  try {
+    if (picturesOn) localStorage.setItem(PICTURES_KEY, "on");
+    else localStorage.removeItem(PICTURES_KEY);
+  } catch {}
+  if (!state.edited) writeCode();
+});
 
+/**
+ * Full screen leaves only the sheet and the dock. Where the browser allows it, the browser's own bars go too; leaving
+ * the browser's full screen leaves this one.
+ */
 const full = $<HTMLButtonElement>("full");
-const isFull = () => document.body.classList.contains("is-full");
-/** What full screen covers: out of reach of the keyboard and of screen readers while it is on. */
-const underneath = () => document.querySelectorAll<HTMLElement>(".skip, .site-header, .result, .site-footer");
+function isFull() {
+  return document.body.classList.contains("is-full");
+}
 function setFull(on: boolean) {
   if (isFull() === on) return;
   document.body.classList.toggle("is-full", on);
-  full.setAttribute("aria-pressed", String(on));
-  full.title = on ? "Leave full screen (F or Esc)" : "Full screen (F)";
-  for (const el of underneath()) el.inert = on;
+  full.setAttribute("aria-checked", String(on));
+  setCard(!on && wide.matches);
   openMore(false);
   closeNameEditor(true);
   if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
   else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
-full.addEventListener("click", () => setFull(!isFull()));
 // The browser's full screen follows this one: leaving it leaves this one, and one that arrives after this one was
 // already left again is left too.
 document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement) setFull(false);
   else if (!isFull()) document.exitFullscreen().catch(() => {});
-});
-// From full screen, "See the diagram" leaves it first, then goes to the diagram once the page is back.
-$("read").addEventListener("click", (e) => {
-  if (!(e.target as Element).closest(".to-result") || !isFull()) return;
-  e.preventDefault();
-  const go = () => $("result").scrollIntoView({ block: "start" });
-  if (!document.fullscreenElement) {
-    setFull(false);
-    return go();
-  }
-  let done = false;
-  const once = () => {
-    if (done) return;
-    done = true;
-    requestAnimationFrame(go);
-  };
-  document.addEventListener("fullscreenchange", once, { once: true });
-  setTimeout(once, 1000);
-  setFull(false);
 });
 
 // ─── keeping the drawing in this browser ───────────────────────────────────
@@ -1412,7 +1811,7 @@ $("read").addEventListener("click", (e) => {
  * are put back. A drawing changed since its last reading gives other ids, so it is read again here, without showing it:
  * only when it has choices to carry, and once for each change.
  */
-let quiet: { strokes: DrawnStroke[]; diagram: DiagramKind; m: Reading }[] = [];
+let quiet: { strokes: DrawnStroke[]; marks: Mark[]; diagram: DiagramKind; m: InkReading }[] = [];
 type Choices = Pick<Carried, "labels" | "shapes" | "lines" | "roles">;
 function choices(): Choices {
   if (state.reading && !state.stale) {
@@ -1438,11 +1837,11 @@ function choices(): Choices {
   return { labels, shapes, lines, roles: state.diagram === "state" ? roles : statedRoles() };
 }
 /** The drawing read as it stands, without showing it: once for each change, and each kind of diagram. */
-function reading(diagram: DiagramKind): Reading {
+function reading(diagram: DiagramKind): InkReading {
   const at = quiet.find((q) => q.diagram === diagram);
-  if (at?.strokes === state.strokes) return at.m;
-  const m = recognize(state.strokes, { diagram });
-  quiet = [...quiet.filter((q) => q.diagram !== diagram), { strokes: state.strokes, diagram, m }];
+  if (at?.strokes === state.strokes && at.marks === state.marks) return at.m;
+  const m = readAs(diagram);
+  quiet = [...quiet.filter((q) => q.diagram !== diagram), { strokes: state.strokes, marks: state.marks, diagram, m }];
   return m;
 }
 /**
@@ -1465,8 +1864,9 @@ function keepRoles(roles: Record<string, StateRole>) {
 let restoring = true, unkept = false;
 function persist() {
   if (restoring) return;
+  // The first change starts the wait, and later ones do not put it off, so a drawing being read is kept on time too.
+  if (!unkept) debounce("keep", keepNow, 500);
   unkept = true;
-  debounce("keep", keepNow, 500);
 }
 function keepNow() {
   if (!unkept) return;
@@ -1475,9 +1875,16 @@ function keepNow() {
   if (pad.pressing && document.visibilityState === "visible") return debounce("keep", keepNow, 500);
   unkept = false;
   clearTimeout(timers.keep);
+  // Another drawing, only looked at, does not take the place of the person's own. Once it is changed, theirs is put away.
+  if (untouched()) return;
+  if (guest) {
+    const { own, from } = guest;
+    guest = null;
+    if (from !== state.strokes || own.edited || own.diagram === "state" || !own.strokes.length) keepAway([own, ...putAway()]);
+    sayBefore();
+  }
   if (!state.strokes.length && !code.value.trim()) return keep(null);
-  const { labels, shapes, lines, roles } = choices();
-  keep(toFile(state.strokes, labels, code.value, state.edited, shapes, lines, state.diagram, roles));
+  keep(fileNow());
 }
 // A phone may close a tab it has put away, so the last change is kept as the page goes out of sight.
 addEventListener("pagehide", keepNow);
@@ -1487,7 +1894,7 @@ document.addEventListener("visibilitychange", () => {
 
 // ─── keys ──────────────────────────────────────────────────────────────────
 document.addEventListener("keydown", (e) => {
-  const typing = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
+  const typing = (e.target as HTMLElement).closest("input:not([type=radio], [type=checkbox], [type=range]), textarea, select, [contenteditable]");
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key === "Enter") {
     e.preventDefault();
@@ -1502,7 +1909,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && e.defaultPrevented) return;
   if (e.key === "Escape" && menus.some((m) => m.isOpen)) for (const m of menus) m.open(false);
   else if (e.key === "Escape" && state.tool === "select" && pad.chosen.length) pad.choose([]);
-  else if (e.key === "Escape" && pad.overlaid) pad.setOverlay(null);
+  else if (e.key === "Escape" && stage.side === "diagram") setTool(state.tool);
+  else if (e.key === "Escape" && pad.overlaid && !live) pad.setOverlay(null);
   else if (e.key === "Escape" && isFull()) setFull(false);
   else if (e.key === " " && !mod && overPad) {
     // Space held with the pointer over the drawing moves it with a drag, as the hand does, even when a toolbar button
@@ -1563,10 +1971,43 @@ initChrome(() => {
   pad.repaint();
   if (code.value.trim()) draw();
 });
-const kept = loadKept();
-if (kept && (kept.strokes.length || kept.mermaid.trim())) {
-  restore(kept);
+document.body.dataset.tool = "draw";
+const last = loadKept();
+if (last && (last.strokes.length || last.mermaid.trim())) {
+  restore(last);
   state.undo = [];
   $<HTMLButtonElement>("undo").disabled = true;
 }
 restoring = false;
+if (unseen()) readSoon();
+sayBefore();
+/** A drawing by its key in the address, as the people's page links to it: a whole one, or a doodle on its own. */
+async function fromAddress(): Promise<boolean> {
+  const want = /^#(drawing|doodle)=(\w+)$/.exec(location.hash);
+  if (!want) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  try {
+    const file = await kept<PeopleFile>("drawings"), d = file.diagrams.find((x) => x.key === want[2]), t = file.doodles.find((x) => x.key === want[2]);
+    if (!d && !t) return false;
+    const had = swapIn(() => {
+      if (d) return putOnSheet(d);
+      if (!t) return;
+      const w = pad.size.w - insets().left - insets().right, strokes = t.strokes.map((q) => ({ id: pad.nextId(), color: "ink", by: "mouse" as const, pts: unpacked(q, 2).map(([x, y]): Point => [x * 1.4 + w / 2 - 70, y * 1.4 + 150]) }));
+      commit(strokes);
+      state.marks = [{ kind: "thing", ids: strokes.map((s) => s.id), text: t.word, others: [], sure: 1 }];
+      known();
+      read();
+    });
+    if (had) tell("Your own drawing is safe: Undo brings it back, and so does More.");
+    return true;
+  } catch {
+    tell("That drawing did not load. Check the connection and try again.");
+    return false;
+  }
+}
+addEventListener("hashchange", () => void fromAddress());
+void document.fonts.ready.then(async () => {
+  if (!(await fromAddress()) && !state.strokes.length && !code.value.trim()) void welcome.play();
+});
+// The networks load once the page has settled, so the first drawing finds them there.
+(window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1200)))(() => handsOn && hands.warm());

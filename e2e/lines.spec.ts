@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { along, box, code, fresh, mermaidify, stroke, type Pt } from "./helpers.ts";
+import { act, along, box, code, field, fresh, mermaidify, more, type Pt, stroke, tool, undo } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => fresh(page));
 
@@ -64,8 +64,8 @@ test("a tap on a line names it, and the name follows the line through more drawi
 test("a line's menu changes its style, and the choice stays with the line", async ({ page }) => {
   await drawStyled(page);
   await mermaidify(page);
-  await page.locator("#style-L1").selectOption("thick");
-  await page.locator("#style-L2").selectOption("plain");
+  await (await field(page, "#style-L1")).selectOption("thick");
+  await (await field(page, "#style-L2")).selectOption("plain");
   await expect(code(page)).toHaveValue(/A ==> B\n {2}B --> C/);
   await expect(page.locator("#read")).toContainText("2 arrows (1 thick)");
   // A new box top right becomes C, so the plain line now runs from B to D.
@@ -74,7 +74,7 @@ test("a line's menu changes its style, and the choice stays with the line", asyn
   await expect(code(page)).toHaveValue(/A ==> B\n {2}B --> D/);
   expect((await kept(page)).lines).toEqual({ L1: "thick", L2: "plain" });
   // Back to the style it was drawn with, the line needs no choice kept.
-  await page.locator("#style-L1").selectOption("dotted");
+  await (await field(page, "#style-L1")).selectOption("dotted");
   await expect(code(page)).toHaveValue(/A -\.-> B/);
   expect((await kept(page)).lines).toEqual({ L2: "plain" });
 });
@@ -82,29 +82,30 @@ test("a line's menu changes its style, and the choice stays with the line", asyn
 test("a named line erased and drawn again keeps its name", async ({ page }) => {
   await drawStyled(page);
   await mermaidify(page);
-  await page.locator("#name-L2").fill("then");
+  await (await field(page, "#name-L2")).fill("then");
   await expect(code(page)).toHaveValue(/B ==>\|"then"\| C/);
-  await page.locator('[data-tool="erase"]').click();
+  await tool(page, "erase");
   await stroke(page, along([[225, 215], [225, 245]]), "pen");
-  await page.locator('[data-tool="draw"]').click();
+  await tool(page, "draw");
   await stroke(page, arrowRight(230, 184, 264), "pen");
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/B -->\|"then"\| C/);
 });
 
-test("a tap on a line's name in the diagram goes to its name field, among lines between the same two shapes", async ({ page }) => {
+test("a tap on a line's name in the diagram opens that name, among lines between the same two shapes", async ({ page }) => {
   await stroke(page, box(40, 30, 200, 56), "pen");
   await stroke(page, box(40, 230, 200, 56), "pen");
   await stroke(page, along([[90, 92], [90, 224], [83, 215], [90, 224], [97, 215]]), "pen");
   await stroke(page, along([[190, 92], [190, 224], [183, 215], [190, 224], [197, 215]]), "pen");
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A --> B\n {2}A --> B/);
-  await page.locator("#name-L1").fill("first");
-  await page.locator("#name-L2").fill("second");
+  await (await field(page, "#name-L1")).fill("first");
+  await (await field(page, "#name-L2")).fill("second");
   await expect(page.locator("#diagram svg g.edgeLabel", { hasText: "second" })).toBeVisible();
-  await page.locator("#name-L1").focus();
-  await page.locator("#diagram svg g.edgeLabel", { hasText: "second" }).click();
-  await expect(page.locator("#name-L2")).toBeFocused();
+  if (await page.locator("#card-close").isVisible()) await page.locator("#card-close").click();
+  await page.locator("#diagram svg g.edgeLabel", { hasText: "second" }).click({ force: true });
+  await expect(page.locator("#name-input")).toBeFocused();
+  await expect(page.locator("#name-input")).toHaveValue("second");
 });
 
 test("a line inside a group can be tapped and named", async ({ page }) => {
@@ -127,14 +128,14 @@ test("erasing one of two named lines between the same shapes gives its name to n
   await stroke(page, along([[190, 224], [190, 92], [183, 101], [190, 92], [197, 101]]), "pen");
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A --> B\n {2}B --> A/);
-  await page.locator("#name-L1").fill("yes");
-  await page.locator('[data-tool="erase"]').click();
+  await (await field(page, "#name-L1")).fill("yes");
+  await tool(page, "erase");
   await stroke(page, along([[84, 160], [96, 160]]), "pen");
-  await page.locator('[data-tool="draw"]').click();
+  await tool(page, "draw");
   await mermaidify(page);
   // Only the upward line is left, so the diagram runs bottom to top and the lower box is A; the line has no name.
   await expect(code(page)).toHaveValue(/^flowchart BT\n[^|]*\n {2}A --> B$/);
-  await page.locator("#undo").click();
+  await undo(page);
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A -->\|"yes"\| B\n {2}B --> A$/);
 });
@@ -142,14 +143,14 @@ test("erasing one of two named lines between the same shapes gives its name to n
 test("a saved drawing opens again with its line names and styles", async ({ page }) => {
   await drawStyled(page);
   await mermaidify(page);
-  await page.locator("#name-L1").fill("maybe");
-  await page.locator("#style-L2").selectOption("dotted");
-  await page.locator("#more").click();
+  await (await field(page, "#name-L1")).fill("maybe");
+  await (await field(page, "#style-L2")).selectOption("dotted");
+  await more(page);
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Save the drawing (.json)" }).click()]);
   const json = JSON.parse(await readFile((await file.path())!, "utf8"));
   expect(json.labels).toEqual({ L1: "maybe" });
   expect(json.lines).toEqual({ L2: "dotted" });
-  await page.locator("#clear").click();
+  await act(page, "clear");
   await page.locator("#open-file").setInputFiles((await file.path())!);
   await expect(code(page)).toHaveValue(/A -\.->\|"maybe"\| B\n {2}B -\.-> C/);
   await expect(page.locator("#style-L2")).toHaveValue("dotted");
@@ -161,8 +162,8 @@ test("a shape and a line drawn in one stroke keep their own names", async ({ pag
   await stroke(page, along([[110, 92], [110, 200], [180, 200], [180, 256], [40, 256], [40, 200], [108, 200]]), "pen");
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A --> B/);
-  await page.locator("#name-L1").fill("next");
-  await page.locator("#name-B").fill("Pay");
+  await (await field(page, "#name-L1")).fill("next");
+  await (await field(page, "#name-B")).fill("Pay");
   await expect(code(page)).toHaveValue(/B\["Pay"\][\s\S]*A -->\|"next"\| B/);
   // Read again with one more box: each name stays where it was typed.
   await stroke(page, box(270, 200, 140, 56), "pen");

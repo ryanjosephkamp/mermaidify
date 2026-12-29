@@ -44,6 +44,10 @@ describe("the docs", () => {
       const html = docPage(source(page.slug), page.slug);
       for (const [, href] of html.matchAll(/href="([^"]*)"/g)) {
         if (/^(https?:|mailto:)/.test(href)) continue;
+        if (href.startsWith("../../")) {
+          assert.ok(existsSync(resolve(ROOT, "docs", page.slug, href, "index.html")), `${page.slug}: ${href}`);
+          continue;
+        }
         const [path, anchor] = href.split("#");
         const target = path === "" ? html : path === "../" ? readFileSync(resolve(ROOT, "docs/index.html"), "utf8") : null;
         const slug = /^\.\.\/([\w-]+)\/$/.exec(path)?.[1];

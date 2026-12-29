@@ -63,6 +63,8 @@ export interface MermaidOptions {
   palette?: Record<string, [string, string]>;
   /** The text color inside a colored shape. */
   textColor?: string;
+  /** Another way to write some shapes in a flowchart, such as a picture: the shape's text, from its name already escaped. */
+  shape?: (id: string, name: string) => string | undefined;
 }
 
 export function toMermaid(m: Reading, options: MermaidOptions = {}): string {
@@ -71,7 +73,7 @@ export function toMermaid(m: Reading, options: MermaidOptions = {}): string {
   const name = (x: ReadShape) => (labels[x.id] !== undefined && labels[x.id].trim() !== "" ? labels[x.id] : x.label);
   const out = ["flowchart " + m.direction];
   const emit = (parent: string | null, pad: string) => {
-    for (const n of m.nodes) if (n.parent === parent) out.push(pad + nodeText(n.id, n.kind, escapeLabel(name(n))));
+    for (const n of m.nodes) if (n.parent === parent) out.push(pad + (options.shape?.(n.id, escapeLabel(name(n))) ?? nodeText(n.id, n.kind, escapeLabel(name(n)))));
     for (const g of m.groups)
       if (g.parent === parent) {
         out.push(`${pad}subgraph ${g.id} ["${escapeLabel(name(g))}"]`);

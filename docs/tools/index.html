@@ -14,17 +14,36 @@
       <div class="site-wrap page-body has-toc">
         <!--doc-toc-->
         <div class="doc">
-          <h2 id="toolbar">The toolbar</h2>
-          <p>Above the drawing, from the left: the four tools (<strong>Pen</strong>, <strong>Eraser</strong>, <strong>Select</strong>, and <strong>Hand</strong>) and the five inks; then <strong>Undo</strong>, <strong>Redo</strong>, and <strong>Clear</strong>; then <strong>Add</strong>, for shapes, arrows, and templates, and <strong>More</strong>; and <strong>Mermaidify</strong>, which reads the drawing. Hold a finger or the pointer on a tool to see its name. In the drawing's top right corner are the zoom, which fits the drawing to the screen when pressed, and <strong>Full screen</strong>.</p>
+          <h2 id="toolbar">The tools</h2>
+          <p>Along the foot of the sheet: <strong>Undo</strong> and <strong>Redo</strong>; the five pens, one for each ink; the <strong>Eraser</strong>, <strong>Select</strong>, and the <strong>Hand</strong>; <strong>Add</strong>, for shapes, arrows, and templates; <strong>More</strong>; and <strong>Mermaidify</strong>, which turns the ink into its diagram. Hold the pointer on a tool to see its name. Over them, a line says what was read, with the zoom beside it, which fits the drawing to the screen when pressed. The code and the names are on the card, beside the sheet on a wide screen and called up with <strong>Code</strong> on a narrow one.</p>
           <p><strong>A tool with a small corner has kinds.</strong> Tap it again once it is chosen, and its kinds open under it: the eraser takes whole strokes or only what it passes over, and Select drags a box or draws a lasso. The kind you pick is kept in this browser.</p>
-          <p><strong>Clear</strong> empties the drawing in one press, and <strong>Undo</strong> brings it all back, names included.</p>
+          <p><strong>Clear the drawing</strong>, in <strong>More</strong>, empties the drawing in one press, and <strong>Undo</strong> brings it all back, names included.</p>
+
+          <h2 id="reading">What it reads, as you draw</h2>
+          <ul>
+            <li><strong>It reads a moment after each stroke.</strong> A shape that was understood takes on a wash of color, and marks that were left out are shaded. <strong>More</strong>, then <strong>Read as I draw</strong>, turns that off, for a drawing read only when you press Mermaidify.</li>
+            <li><strong>Read my writing and doodles</strong>, in <strong>More</strong>, turns off the part that reads words and things. Then every stroke is a shape or a line, and names are typed. The files that part needs, about 3.5 MB, are asked for the first time there is something to read.</li>
+            <li><strong>A dotted line under a name</strong> means the reading was a close call. A tap offers what else it might be.</li>
+            <li><strong>Show what it read</strong> hides the washes and the shading, and leaves only the ink.</li>
+          </ul>
+
+          <h2 id="turn">From ink to diagram</h2>
+          <p>Mermaid lays the diagram out in the same place as the ink, and each stroke moves to become its part of it: outlines to outlines, lines to lines, and doodles to where they stand in the diagram. The slider holds it at any moment between, so you can see which stroke became what. <strong>Hand-drawn</strong> draws the diagram in Mermaid's sketched look. A tap on a shape, a line, or a line's name in the diagram names it there. <strong>Keep drawing</strong>, or <kbd>Esc</kbd>, goes back.</p>
+
+          <h2 id="run">Run it</h2>
+          <p><strong>Run it</strong>, under a flowchart or a state diagram, sends beads of work in at its starts. Each waits its turn at a shape, is worked on, and goes on along the lines; where a shape has two ways out, about half take each. The board says how many came out and which shape is busiest.</p>
+          <ul>
+            <li><strong>Times come from the names.</strong> A shape named "Review, 10 min" takes about ten minutes, one with no time takes as long as the middle one that has one, and a diamond is quick. With a time on any shape, the board also says how long one piece of work takes from start to end.</li>
+            <li><strong>A tap on a shape</strong> puts another pair of hands there, and the queue moves on to the next slow place.</li>
+            <li>It is a sketch of the flow, to find the step to worry about, not a forecast.</li>
+          </ul>
 
           <h2 id="pens">Pens, fingers, and palms</h2>
           <ul>
             <li><strong>A pen</strong> (an S Pen, an Apple Pencil, or another stylus) switches the drawing to pen mode the moment it is seen, even hovering. Then only the pen draws, and a palm resting on the screen draws nothing. Fingers move the drawing instead: one finger drags it, two fingers pinch to zoom, from 10% to 400%. <strong>Let fingers draw</strong>, on the drawing, switches back.</li>
             <li><strong>The pen's side button</strong>, or its eraser end where it has one, erases whole strokes while held, whichever eraser is chosen.</li>
             <li><strong>With fingers</strong>, one finger draws and two fingers pinch or drag the drawing.</li>
-            <li><strong>With a mouse or a trackpad</strong>, the left button draws. Over the drawing, the wheel zooms about the pointer, up to come closer and down to go back, as a pinch on a trackpad does, so on a trackpad two fingers up and down zoom too; a scroll to the side moves the drawing sideways. To move the drawing, hold <kbd>Space</kbd> and drag, drag with the middle button, or pick <strong>Hand</strong> and drag. The page itself scrolls with the pointer anywhere but the drawing. <strong>More</strong>, then <strong>Fit the drawing to the screen</strong>, brings everything back into view.</li>
+            <li><strong>With a mouse or a trackpad</strong>, the left button draws. Over the drawing, the wheel zooms about the pointer, up to come closer and down to go back, as a pinch on a trackpad does, so on a trackpad two fingers up and down zoom too; a scroll to the side moves the drawing sideways. To move the drawing, hold <kbd>Space</kbd> and drag, drag with the middle button, or pick <strong>Hand</strong> and drag. <strong>More</strong>, then <strong>Fit the drawing to the screen</strong>, brings everything back into view.</li>
             <li><strong>Hand</strong> (<kbd>H</kbd>) only moves the drawing, with any pen, finger, or mouse, so nothing is drawn by mistake while you look around.</li>
           </ul>
 
@@ -58,8 +77,8 @@
 
           <h2 id="names">Names on the drawing</h2>
           <ul>
-            <li><strong>A name you type</strong> for a shape or a line shows on the drawing, in its shape or along its line, in the ink it was drawn in. It stays there as you draw more, move, or erase, and goes with its strokes. <strong>More</strong>, then <strong>Show names on the drawing</strong>, hides them for a drawing of the shapes alone; the choice is kept in this browser.</li>
-            <li><strong>What was read</strong>, the outlines and letters Mermaidify paints over the drawing, goes away with a tap or a click on an empty place, with any tool, or with <kbd>Esc</kbd>. A tap on a shape or a line still opens its name, and brings what was read back.</li>
+            <li><strong>A name you write</strong> stays as you wrote it. If it was read wrong and you type another, the typed name takes its place on the drawing, and your writing fades under it.</li>
+            <li><strong>A name you type</strong> for a shape or a line shows on the drawing, in its shape or along its line, in the ink it was drawn in. It stays there as you draw more, move, or erase, and goes with its strokes. <strong>More</strong>, then <strong>Show typed names on the drawing</strong>, hides them; the choice is kept in this browser.</li>
           </ul>
 
           <h2 id="snap">Snapping</h2>
@@ -67,15 +86,15 @@
             <li><strong>Hold to snap.</strong> Draw a shape, come back to where it began, and hold still for half a second before lifting. The outline snaps to the clean shape it is closest to: a rough box becomes a box, a near circle becomes round, and a near square becomes square. Hold at the end of a nearly straight line and it becomes straight.</li>
             <li><strong>Hold at the end of an arrow</strong> drawn in one stroke, its head last, a V or a closed triangle, and it becomes a clean, straight arrow. Keep holding and move: the tip follows, and the head turns to point the new way, so you can aim it at the shape you meant before lifting.</li>
             <li><strong>Keep going without lifting.</strong> After a snap, the same press draws on. Draw a box, hold, move inside it, draw a smaller box, and hold again: two clean boxes, read as a box in a box. The way you moved from one to the other is left out when it stays inside the first shape. Holding at the corners of a line bends it into straight pieces. Undo takes back the whole press.</li>
-            <li><strong>What it snaps to is what it reads.</strong> A clean shape is read like any other stroke, so the snap shows you the reading before you press Mermaidify. If it snapped to the wrong shape, undo it, or change its look under <strong>Names</strong>.</li>
+            <li><strong>What it snaps to is what it reads.</strong> A clean shape is read like any other stroke, If it snapped to the wrong shape, undo it, or change its look under <strong>Names</strong>.</li>
             <li><strong>Turn it off</strong> from <strong>More</strong>, with <strong>Snap shapes and arrows when you hold</strong>. The choice is kept in this browser.</li>
           </ul>
 
           <h2 id="full-screen">Full screen</h2>
-          <p><strong>Full screen</strong>, the button in the drawing's top right corner (or <kbd>F</kbd>), gives the drawing the whole window, with every tool above it and what was read below it. Where the browser allows it, its own bars go too, which helps most with a phone on its side. The same button, <kbd>Esc</kbd>, or the phone's back gesture leaves it, and <strong>See the diagram</strong> leaves it and goes to the result.</p>
+          <p><strong>Full screen</strong>, in <strong>More</strong> (or <kbd>F</kbd>), leaves only the sheet and its tools. Where the browser allows it, its own bars go too, which helps most with a phone on its side. The same item, <kbd>Esc</kbd>, or the phone's back gesture leaves it.</p>
 
           <h2 id="keys">Keys</h2>
-          <p><kbd>D</kbd> picks the pen, <kbd>E</kbd> the eraser that takes whole strokes, <kbd>S</kbd> (or <kbd>C</kbd>) the one that takes only what it passes over, <kbd>V</kbd> Select, and <kbd>H</kbd> the hand. Hold <kbd>Space</kbd> with the pointer over the drawing and drag to move it. With strokes chosen, <kbd>Ctrl</kbd>+<kbd>C</kbd> copies, <kbd>Ctrl</kbd>+<kbd>X</kbd> cuts, <kbd>Ctrl</kbd>+<kbd>V</kbd> pastes, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates, <kbd>Delete</kbd> deletes, and <kbd>Esc</kbd> lets go; with nothing chosen, <kbd>Esc</kbd> puts away what was read. <kbd>F</kbd> turns full screen on and off, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> (or <kbd>Ctrl</kbd>+<kbd>Y</kbd>) redoes, and <kbd>Ctrl</kbd>+<kbd>Enter</kbd> presses Mermaidify. On a Mac, use <kbd>⌘</kbd> for <kbd>Ctrl</kbd>.</p>
+          <p><kbd>D</kbd> picks the pen, <kbd>E</kbd> the eraser that takes whole strokes, <kbd>S</kbd> (or <kbd>C</kbd>) the one that takes only what it passes over, <kbd>V</kbd> Select, and <kbd>H</kbd> the hand. Hold <kbd>Space</kbd> with the pointer over the drawing and drag to move it. With strokes chosen, <kbd>Ctrl</kbd>+<kbd>C</kbd> copies, <kbd>Ctrl</kbd>+<kbd>X</kbd> cuts, <kbd>Ctrl</kbd>+<kbd>V</kbd> pastes, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates, <kbd>Delete</kbd> deletes, and <kbd>Esc</kbd> lets go; in the diagram, <kbd>Esc</kbd> goes back to the ink. <kbd>F</kbd> turns full screen on and off, <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> (or <kbd>Ctrl</kbd>+<kbd>Y</kbd>) redoes, and <kbd>Ctrl</kbd>+<kbd>Enter</kbd> presses Mermaidify. On a Mac, use <kbd>⌘</kbd> for <kbd>Ctrl</kbd>.</p>
 
           <!--doc-pager-->
         </div>

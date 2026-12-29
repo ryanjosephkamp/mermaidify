@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { along, arrowDown, box, circle, code, diamond, fresh, mermaidify, stroke, type Pt } from "./helpers.ts";
+import { along, arrowDown, box, circle, code, diamond, field, fresh, mermaidify, more, type Pt, stroke } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => fresh(page));
 
@@ -26,7 +26,7 @@ async function drawStates(page: Page) {
   await stroke(page, dot(130, 274, 6), "pen");
 }
 async function readAsState(page: Page) {
-  await page.locator("#diagram-kind").selectOption("state");
+  await (await field(page, "#diagram-kind")).selectOption("state");
 }
 
 test("read as a state diagram, a dot starts it and a circle with a dot ends it", async ({ page }) => {
@@ -38,7 +38,7 @@ test("read as a state diagram, a dot starts it and a circle with a dot ends it",
   await expect(page.locator("#read")).toContainText("2 states, 2 starts and ends · 3 transitions");
   await expect(page.locator("#diagram svg g.node").first()).toBeVisible();
   // The menu in More says the same.
-  await page.locator("#more").click();
+  await more(page);
   await expect(page.locator('[data-act="state"]')).toHaveAttribute("aria-checked", "true");
   await expect(page.locator('[data-act="flowchart"]')).toHaveAttribute("aria-checked", "false");
   await page.locator('[data-act="flowchart"]').click();
@@ -50,13 +50,13 @@ test("states and transitions take names, which follow them back to a flowchart",
   await drawStates(page);
   await readAsState(page);
   await mermaidify(page);
-  await page.locator("#name-A").fill("Paying");
-  await page.locator("#name-L2").fill("paid");
+  await (await field(page, "#name-A")).fill("Paying");
+  await (await field(page, "#name-L2")).fill("paid");
   await expect(code(page)).toHaveValue(/state "Paying" as A\n {2}state "State 2" as B\n {2}\[\*\] --> A\n {2}A --> B : paid/);
   // A start or an end has no name, and no line style waits in a state diagram.
   await expect(page.locator("#names input[placeholder='No name']").first()).toBeDisabled();
   await expect(page.locator("#style-L2")).toHaveCount(0);
-  await page.locator("#diagram-kind").selectOption("flowchart");
+  await (await field(page, "#diagram-kind")).selectOption("flowchart");
   await expect(code(page)).toHaveValue(/\["Paying"\][\s\S]*-->\|"paid"\|/);
 });
 
@@ -64,7 +64,7 @@ test("a shape's menu makes it a choice, which keeps through a reload and in a sa
   await drawStates(page);
   await readAsState(page);
   await mermaidify(page);
-  await page.locator("#role-B").selectOption("choice");
+  await (await field(page, "#role-B")).selectOption("choice");
   await expect(code(page)).toHaveValue(/state B <<choice>>/);
   await expect(page.locator("#name-B")).toBeDisabled();
   await page.waitForTimeout(800);
@@ -72,7 +72,7 @@ test("a shape's menu makes it a choice, which keeps through a reload and in a sa
   await expect(page.locator("#diagram-kind")).toHaveValue("state");
   await expect(code(page)).toHaveValue(/state B <<choice>>/);
   const saving = page.waitForEvent("download");
-  await page.locator("#more").click();
+  await more(page);
   await page.locator('[data-act="save-drawing"]').click();
   const file = JSON.parse(await readFile(await (await saving).path(), "utf8"));
   expect(file.diagram).toBe("state");
@@ -93,23 +93,27 @@ test("a diamond is read as a choice, and a tap on it says it takes no name", asy
   await expect(page.locator("#name-edit")).toBeHidden();
 });
 
-test("a tap on a state in the diagram goes to its name", async ({ page }) => {
+test("a tap on a state in the diagram names it there", async ({ page }) => {
   await drawStates(page);
   await readAsState(page);
   await mermaidify(page);
-  await page.locator("#diagram svg g.node", { hasText: "State 2" }).click();
-  await expect(page.locator("#name-B")).toBeFocused();
+  await page.locator("#diagram svg g.node", { hasText: "State 2" }).click({ force: true });
+  await expect(page.locator("#name-label")).toHaveText("Name for B");
+  await expect(page.locator("#name-input")).toBeFocused();
+  await page.locator("#name-input").fill("Paid");
+  await page.locator("#name-input").press("Enter");
+  await expect(page.locator("#diagram svg g.node", { hasText: "Paid" })).toBeVisible();
 });
 
 test("with code edited by hand, Read as reads the drawing again and Rebuild writes the new kind", async ({ page }) => {
   await drawStates(page);
   await mermaidify(page);
-  await code(page).fill("flowchart LR\n  X --> Y");
+  await (await field(page, "#code")).fill("flowchart LR\n  X --> Y");
   await readAsState(page);
   await expect(code(page)).toHaveValue("flowchart LR\n  X --> Y");
   await expect(page.locator("#read")).toContainText("Your own code is kept");
   await expect(page.locator("#role-A")).toHaveCount(1);
-  await page.locator("#rebuild").click();
+  await (await field(page, "#rebuild")).click();
   await expect(code(page)).toHaveValue(/^stateDiagram-v2/);
 });
 
@@ -117,13 +121,13 @@ test("a shape's role keeps while the drawing reads as a flowchart, through a rel
   await drawStates(page);
   await readAsState(page);
   await mermaidify(page);
-  await page.locator("#role-B").selectOption("choice");
-  await page.locator("#diagram-kind").selectOption("flowchart");
+  await (await field(page, "#role-B")).selectOption("choice");
+  await (await field(page, "#diagram-kind")).selectOption("flowchart");
   await expect(code(page)).toHaveValue(/^flowchart/);
   await page.waitForTimeout(800);
   await page.reload();
   await expect(page.locator("#diagram-kind")).toHaveValue("flowchart");
-  await page.locator("#diagram-kind").selectOption("state");
+  await (await field(page, "#diagram-kind")).selectOption("state");
   await expect(code(page)).toHaveValue(/state B <<choice>>/);
 });
 
@@ -134,6 +138,6 @@ test("a tap on a start opens no name box, and saves are named for a state diagra
   await stroke(page, [[130, 20], [130, 20]], "pen");
   await expect(page.locator("#name-edit")).toBeHidden();
   const saving = page.waitForEvent("download");
-  await page.locator("#save-mmd").click();
+  await (await field(page, "#save-mmd")).click();
   expect((await saving).suggestedFilename()).toBe("state-diagram.mmd");
 });

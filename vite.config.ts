@@ -3,17 +3,17 @@ import { globSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
-import { footer, header, SITE, themeScript, type Page } from "./src/site/chrome.ts";
+import { about, footer, header, SITE, themeScript, type Page } from "./src/site/chrome.ts";
 import { DOC_PAGES, docPage, docsIndex, movedScript } from "./src/site/docs.ts";
-import { benchFigures, measuredFigures } from "./scripts/figures.ts";
+import { benchFigures, measuredFigures, namedFigures } from "./scripts/figures.ts";
 
-/** Every page of the site: the Draw page, the embed page, the docs' index and each doc, the old How it works address, and the page shown for an unknown address. */
+/** Every page of the site: the Draw page, the people’s page, the embed page, the docs' index and each doc, the old How it works address, and the page shown for an unknown address. */
 function pages(): Record<string, string> {
   const docs = globSync("docs/*/index.html", { cwd: import.meta.dirname }).map((file) => file.split(/[\\/]/)[1]).sort();
   const listed = DOC_PAGES.map((p) => p.slug).sort();
   if (docs.join() !== listed.join()) throw new Error(`The docs folders (${docs.join(", ")}) and the docs list in src/site/docs.ts (${listed.join(", ")}) differ`);
   return Object.fromEntries(
-    [["draw", "index.html"], ["embed", "embed/index.html"], ["docs", "docs/index.html"], ["how", "how-it-works/index.html"], ["notfound", "404.html"], ...docs.map((slug) => [`docs-${slug}`, `docs/${slug}/index.html`])].map(
+    [["draw", "index.html"], ["people", "people/index.html"], ["embed", "embed/index.html"], ["docs", "docs/index.html"], ["how", "how-it-works/index.html"], ["notfound", "404.html"], ...docs.map((slug) => [`docs-${slug}`, `docs/${slug}/index.html`])].map(
       ([name, file]) => [name, resolve(import.meta.dirname, file)],
     ),
   );
@@ -42,12 +42,12 @@ function site(): Plugin {
           const url = SITE.url + dir;
           return [
             '<meta name="color-scheme" content="light dark" />',
-            '<meta name="theme-color" content="#04161d" />',
+            '<meta name="theme-color" content="#eef8fa" />',
             ...(notFound ? [] : [`<link rel="canonical" href="${url}" />`]),
             `<link rel="icon" href="${root}favicon.svg" type="image/svg+xml" />`,
             `<link rel="apple-touch-icon" href="${root}icon-192.png" />`,
             `<link rel="manifest" href="${root}manifest.webmanifest" />`,
-            `<link rel="preload" href="${root}assets/fonts/atkinson-hyperlegible-next.v1.woff2" as="font" type="font/woff2" crossorigin />`,
+            `<link rel="preload" href="${root}assets/fonts/recursive.v1.woff2" as="font" type="font/woff2" crossorigin />`,
             '<meta property="og:type" content="website" />',
             '<meta property="og:site_name" content="mermaidify" />',
             `<meta property="og:url" content="${url}" />`,
@@ -59,7 +59,7 @@ function site(): Plugin {
           ].join("\n    ");
         };
         // A page's header link is the current page on the page it names, and marked as current on the pages under it.
-        const here = dir === "" || dir === "docs/" ? "page" : "true";
+        const here = ["", "docs/", "people/"].includes(dir) ? "page" : "true";
         let out = slug ? docPage(html, slug) : html;
         out = out
           .replace("<!--docs-index-->", docsIndex)
@@ -67,9 +67,10 @@ function site(): Plugin {
           .replace(/<!--root-->/g, root)
           .replace(/<!--site-head:(\w+)-->/, head)
           .replace(/<!--site-header:(\w+)-->/, (_, p) => header(root, page(p), here))
+          .replace("<!--about-->", () => about(root))
           .replace(/<!--site-footer:(\w+)-->/, () => footer(root));
         if (out.includes("<!--figure:")) {
-          figures ??= { ...benchFigures(), ...measuredFigures() };
+          figures ??= { ...benchFigures(), ...measuredFigures(), ...namedFigures() };
           out = out.replace(/<!--figure:([\w-]+)-->/g, (_, k) => figures![k] ?? `(missing figure ${k})`);
         }
         return out;

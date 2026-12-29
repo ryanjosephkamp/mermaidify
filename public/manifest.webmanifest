@@ -1,12 +1,12 @@
 {
   "name": "mermaidify",
   "short_name": "mermaidify",
-  "description": "Sketch a flowchart with a finger, a pen, or a mouse, and get Mermaid.",
+  "description": "Draw a flowchart by hand, words, doodles, and all, and it becomes a Mermaid diagram.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#04161d",
-  "theme_color": "#04161d",
+  "background_color": "#eef8fa",
+  "theme_color": "#eef8fa",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },

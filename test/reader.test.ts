@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { exampleStrokes } from "../src/example.ts";
+import { exampleStrokes } from "./example.ts";
 import { escapeLabel, nodeText, recognize, toMermaid, toStateMermaid, type Reading, type Stroke } from "../src/reader/index.ts";
 import type { Point } from "../src/reader/geometry.ts";
 import { arrow, box, dashed, diamond, ellipse, hatch, hexagon, invTrapezoid, line, parallelogram, reset, scribble, trapezoid, triangle } from "./draw.ts";

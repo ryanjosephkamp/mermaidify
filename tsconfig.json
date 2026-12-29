@@ -16,5 +16,6 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "scripts", "e2e", "*.ts"]
+  "include": ["src", "test", "scripts", "e2e", "*.ts"],
+  "exclude": ["scripts/ink/*.as.ts"]
 }

@@ -1,6 +1,6 @@
 /** The example sketch the Draw page offers: a start, a step, a decision that loops back, and a stop. */
-import { densify, type Point } from "./reader/geometry.ts";
-import type { Stroke } from "./reader/recognize.ts";
+import { densify, type Point } from "../src/reader/geometry.ts";
+import type { Stroke } from "../src/reader/recognize.ts";
 
 /** Strokes for the example, centered on a drawing `width` units wide. The same width gives the same strokes. */
 export function exampleStrokes(width: number): Stroke[] {

@@ -1,7 +1,7 @@
 /** The cutting eraser: it takes only the ink it passes over, and leaves the rest of each stroke. */
 import { expect, test } from "@playwright/test";
 
-import { along, arrowDown, box, code, fresh, mermaidify, partEraser, stroke } from "./helpers.ts";
+import { along, arrowDown, box, code, field, fresh, mermaidify, partEraser, stroke, tool, undo } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => fresh(page));
 
@@ -11,11 +11,11 @@ test("the eraser that takes only what it passes over parts the line drawn with a
   await stroke(page, box(40, 200, 120, 50), "pen");
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A\["Node 1"\]\n {2}B\["Node 2"\]\n {2}A --> B/);
-  await page.locator("#name-A").fill("Start");
+  await (await field(page, "#name-A")).fill("Start");
   await partEraser(page);
-  await expect(page.locator('button[data-tool="erase"]')).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator('button[data-tool="erase"]')).toHaveAttribute("aria-pressed", "true");
   await stroke(page, along([[100, 112], [100, 190]]), "pen");
-  await page.locator('button[data-tool="draw"]').click();
+  await tool(page, "draw");
   await mermaidify(page);
   await expect(code(page)).toHaveValue('flowchart TD\n  A["Start"]\n  B["Node 2"]');
 });
@@ -32,7 +32,7 @@ test("a cut across an arrow parts it, and Undo puts it back", async ({ page }) =
   await expect(code(page)).not.toHaveValue(/-->/);
   // The arrow's two ends are still there, left out, where Erase would have taken the whole arrow.
   await expect(page.locator("#read")).toContainText("2 marks left out");
-  await page.locator("#undo").click();
+  await undo(page);
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A --> B/);
 });
@@ -42,7 +42,7 @@ test("with that eraser chosen, the pen's side button still erases whole strokes"
   await stroke(page, box(60, 230, 160, 60), "pen");
   await partEraser(page);
   await stroke(page, along([[60, 260], [62, 262]]), "pen", { buttons: 2 });
-  await page.locator('button[data-tool="draw"]').click();
+  await tool(page, "draw");
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/^flowchart \w+\n {2}A\["Node 1"\]$/);
 });
@@ -51,12 +51,12 @@ test("a name given after a cut stays when the cut is undone", async ({ page }) =
   await stroke(page, along([[100, 90], [150, 90], [150, 30], [50, 30], [50, 90], [98, 90], [100, 196]]), "pen");
   await stroke(page, box(40, 200, 120, 50), "pen");
   await mermaidify(page);
-  await page.locator("#name-A").fill("Start");
+  await (await field(page, "#name-A")).fill("Start");
   await partEraser(page);
   await stroke(page, along([[100, 112], [100, 190]]), "pen");
   await mermaidify(page);
-  await page.locator("#name-A").fill("Begin");
-  await page.locator("#undo").click();
+  await (await field(page, "#name-A")).fill("Begin");
+  await undo(page);
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A\["Begin"\][\s\S]*A --> B/);
 });
@@ -78,7 +78,7 @@ test("with that eraser chosen and fingers drawing, two fingers pinch instead of 
     fire("pointerup", 22, 200, 70);
   });
   await expect(page.locator("#zoom")).toBeVisible();
-  await page.locator('button[data-tool="draw"]').click();
+  await tool(page, "draw");
   await mermaidify(page);
   await expect(code(page)).toHaveValue(/A\["Node 1"\]/);
   await expect(page.locator("#read")).not.toContainText("left out");

@@ -14,10 +14,30 @@
       <div class="site-wrap page-body has-toc">
         <!--doc-toc-->
         <div class="doc">
-          <p>Every build scores the reader twice: on drawings people made, which show how it does with real ink, and on generated drawings, which reach shapes and lines those drawings lack. Each score has a floor, and a change that drops a score below its floor fails the checks that run on every change.</p>
+          <p>The reader is scored three ways: on drawings people made with the names written in, which is closest to using it; on drawings people made of shapes and lines alone; and on generated drawings, which reach shapes and lines those lack. Each score has a floor, and a change that drops a score below its floor fails the checks that run on every change.</p>
 
-          <h2 id="people">On drawings people made</h2>
-          <p>The reader is scored on <!--figure:didi-drawings--> drawings from Google's <a href="https://github.com/google-research/google-research/tree/master/didi_dataset">Didi dataset</a>. People drew them over flowcharts that Graphviz had laid out, with no text in the shapes, so the chart under each drawing says what is there.</p>
+          <h2 id="named">With the names written in</h2>
+          <p>These are <!--figure:named-drawings--> drawings from Google's <a href="https://github.com/google-research/google-research/tree/master/didi_dataset">Didi dataset</a>, by people whose ink was used for nothing else here. Each was drawn over a flowchart laid out by Graphviz, with short names to write in its shapes and along its lines. The reader is given the ink and nothing more: which strokes are words, which word belongs where, and what it says are all its to find.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th scope="col">On <!--figure:named-drawings--> drawings</th><th scope="col">Score</th><th scope="col">Floor</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Shapes found</th><td><!--figure:named-found--></td><td><!--figure:named-floor-found--></td></tr>
+                <tr><th scope="row">Boxes, ovals, diamonds, and parallelograms read with their look</th><td><!--figure:named-looks--></td><td><!--figure:named-floor-looks--></td></tr>
+                <tr><th scope="row">Arrows read right</th><td><!--figure:named-arrows--></td><td><!--figure:named-floor-arrows--></td></tr>
+                <tr><th scope="row">Shapes' names read right, letter for letter, whatever the case</th><td><!--figure:named-shapes--></td><td><!--figure:named-floor-shapes--></td></tr>
+                <tr><th scope="row">Lines' names read right, on the right line</th><td><!--figure:named-lines--></td><td><!--figure:named-floor-lines--></td></tr>
+                <tr><th scope="row">Whole drawings: every shape and arrow, and nothing extra</th><td><!--figure:named-whole--></td><td></td></tr>
+                <tr><th scope="row">Whole drawings, with every name right too</th><td><!--figure:named-all--></td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>A name that is wrong in one letter counts as wrong. The writing was seen for <!--figure:named-shapes-seen--> of the shapes with a name, so most misses are a word misread, not a word missed, and those are the ones a tap puts right. These scores were taken when the networks were last changed; the ones below are taken again on every build.</p>
+
+          <h2 id="people">Shapes and lines alone</h2>
+          <p>The shape reader by itself is scored on <!--figure:didi-drawings--> of Didi's drawings with no text in the shapes. The chart under each drawing says what is there.</p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -48,7 +68,7 @@
           <ul>
             <li><strong>Other people made them, for another purpose.</strong> Nobody drew them to suit this reader, so they cannot flatter it.</li>
             <li><strong>The answers come with them.</strong> Each drawing keeps the chart it was drawn over, so nobody had to mark what is in it by hand, and nobody could mark it generously.</li>
-            <li><strong>They have no text,</strong> like a drawing here, where names are typed after drawing.</li>
+            <li><strong>They have no text,</strong> so they test the shapes and lines and nothing else.</li>
             <li><strong>The set is large and open.</strong> Didi has 58,655 drawings by 364 people, under a license that lets a slice live in this site's code, so anyone can score the reader again. Two older sets of hand-drawn flowcharts have 419 and 672 drawings.</li>
             <li><strong>The reader never saw these people's drawings.</strong> Didi splits its drawings by who drew them. The reader was tuned only on Didi's validation split, so the people who drew these <!--figure:didi-drawings--> drawings drew none of the ones it was tuned on.</li>
             <li><strong>They are spread through the whole set:</strong> a few drawings from each of many places in the dataset, over <!--figure:didi-charts--> different charts with 2 to 6 shapes each, laid out in all four directions.</li>

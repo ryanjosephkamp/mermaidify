@@ -1,0 +1,1504 @@
+/*
+ * The Draw page: one sheet of paper the size of the window. The drawing and its diagram share it; the pens stand in a
+ * dock at its foot, and the code lies on it as a card, at the side on a wide screen and over the foot on a phone.
+ */
+
+html:has(.draw-page) {
+  height: 100%;
+  overflow: hidden;
+}
+.draw-page {
+  --edge: 16px;
+  --card: 0px;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.sheet {
+  position: absolute;
+  inset: 0;
+}
+/* The card waits off the sheet's edge; the page does not grow to it. */
+main {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+.draw-page svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.draw-page .site-logo svg,
+.draw-page .site-social svg,
+.draw-page .site-sponsor svg,
+.draw-page svg .fill,
+.draw-page svg.solid {
+  fill: currentColor;
+  stroke: none;
+}
+.draw-page .site-social svg,
+.draw-page .site-sponsor svg {
+  fill: currentColor;
+}
+
+/* The header lies on the sheet, at its top left, and lets the pen through beside it. */
+.draw-page .site-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: var(--card);
+  pointer-events: none;
+}
+.draw-page .site-header .site-wrap {
+  width: auto;
+  margin: 0 var(--edge);
+}
+.draw-page .site-header :is(a, button, .site-theme-list, .site-nav.is-open) {
+  pointer-events: auto;
+}
+
+/* ─── the paper ──────────────────────────────────────────────────────────── */
+
+.pad {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#pad {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+#pad[data-tool="hand"],
+#pad[data-space] {
+  cursor: grab;
+}
+#pad[data-tool="select"] {
+  cursor: default;
+}
+#pad[data-tool="select"][data-over] {
+  cursor: move;
+}
+#pad[data-tool="erase"],
+#pad[data-tool="cut"] {
+  cursor: none;
+}
+#pad[data-panning] {
+  cursor: grabbing;
+}
+
+.draw-page[data-view="diagram"] .pad.is-over:not(:active) {
+  cursor: pointer;
+}
+
+/* The diagram, laid on the same sheet and moved by the same view as the ink. */
+.diagram {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.diagram.is-shown {
+  visibility: visible;
+}
+.diagram svg {
+  display: block;
+  max-width: none !important;
+  overflow: visible;
+  stroke-width: initial;
+}
+.draw-page .diagram svg {
+  stroke: none;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+.diagram .empty {
+  display: none;
+}
+
+/* The empty sheet: a few words, and beside or under them a drawing that draws itself (src/app/welcome.ts). */
+.pad-hint {
+  position: absolute;
+  left: max(5vw, 40px);
+  top: calc(50% - 30px);
+  width: min(38vw, 430px);
+  transform: translateY(-50%);
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.pad-hint p {
+  margin: 0 0 18px;
+  font: 450 1.06rem/1.5 var(--font);
+}
+.pad-hint .hint-lead {
+  margin-bottom: 14px;
+  color: var(--ink);
+  font: 700 clamp(2rem, 1rem + 2.5vw, 3.25rem) / 1.08 var(--hand);
+  letter-spacing: -0.028em;
+}
+.pad-hint .hint-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+.pad-hint .btn {
+  pointer-events: auto;
+}
+@media (max-width: 1223px) {
+  .pad-hint {
+    left: 0;
+    right: var(--card);
+    top: calc(66px + env(safe-area-inset-top));
+    width: auto;
+    padding: 0 18px;
+    transform: none;
+    text-align: center;
+  }
+  .pad-hint p {
+    margin-bottom: 10px;
+    font-size: 0.98rem;
+  }
+  .pad-hint .hint-lead {
+    margin-bottom: 6px;
+    font-size: clamp(1.65rem, 1rem + 2.6vw, 2.5rem);
+  }
+  .pad-hint .hint-lead br:first-of-type {
+    display: none;
+  }
+  .pad-hint .hint-acts {
+    justify-content: center;
+  }
+}
+
+/* ─── small things that float ────────────────────────────────────────────── */
+
+.chip,
+.pad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 560 0.86rem/1.2 var(--font);
+  cursor: pointer;
+}
+.pad-chip {
+  position: absolute;
+  left: calc((100% - var(--card)) / 2);
+  top: calc(70px + env(safe-area-inset-top));
+  min-height: 44px;
+  margin: 0;
+  padding: 0 6px 0 16px;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  cursor: default;
+}
+@media (max-width: 460px) {
+  .draw-page .sel-bar button {
+    padding: 0 7px;
+  }
+  .pad-chip {
+    width: calc(100% - var(--card, 0px) - 20px);
+    padding-block: 5px;
+    border-radius: 24px;
+    justify-content: space-between;
+    white-space: normal;
+  }
+  .pad-chip button {
+    flex: none;
+    max-width: 50%;
+  }
+}
+.pad-chip button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.sel-bar {
+  position: absolute;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.sel-bar button {
+  min-height: 40px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: 540 0.9rem/1 var(--font);
+  cursor: pointer;
+}
+.name-edit {
+  position: absolute;
+  z-index: 5;
+}
+.name-edit input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+  font: 600 1.06rem/1 var(--hand);
+  text-align: center;
+}
+.name-edit input:focus {
+  outline: none;
+}
+.name-picks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.name-picks button {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 600 0.95rem/1 var(--hand);
+  cursor: pointer;
+}
+
+/* ─── the dock ───────────────────────────────────────────────────────────── */
+
+.dock-wrap {
+  position: absolute;
+  left: 0;
+  right: var(--card);
+  bottom: 0;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 var(--edge) calc(var(--edge) + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.dock-wrap > * > * {
+  pointer-events: auto;
+}
+/* An open menu lies over the header too, where the screen is that low. */
+.dock-wrap:has(.menu:not([hidden])) {
+  z-index: 31;
+}
+.read-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: min(100%, 900px);
+}
+.read-row .read {
+  pointer-events: none;
+}
+.read {
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--bg) 84%, transparent);
+  color: var(--ink-2);
+  font: 460 0.9rem/1.4 var(--font);
+  text-align: center;
+  text-wrap: balance;
+}
+/* While the diagram runs, how the run goes stands where the reading was. */
+.is-running .read {
+  display: none;
+}
+.run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 18px;
+  padding: 8px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink-2);
+  font: 460 0.9rem/1.4 var(--font);
+}
+.run label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-weight: 560;
+}
+.run input {
+  width: 120px;
+  height: 30px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.run strong {
+  color: var(--ink);
+}
+.run .run-done {
+  color: var(--ink);
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+}
+.read:empty {
+  visibility: hidden;
+}
+.read strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.read .ms {
+  color: var(--ink-3);
+}
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dock > * {
+  display: flex;
+  align-items: center;
+}
+.dock-side,
+.tray {
+  height: 62px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.draw-page[data-view="ink"] .diagram-only,
+.draw-page[data-view="diagram"] .ink-only {
+  display: none;
+}
+.rule {
+  width: 1px;
+  height: 28px;
+  margin: 0 7px;
+  background: var(--line);
+}
+.tool {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  background: none;
+  color: var(--ink-2);
+  font: 580 0.93rem/1 var(--font);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tool svg {
+  flex: none;
+  width: 23px;
+  height: 23px;
+}
+.tool:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+.tool[aria-pressed="true"],
+.tool[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tool.wide {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  padding: 0 13px;
+}
+.tools {
+  position: relative;
+  display: flex;
+}
+
+/* The pens stand in the dock with their nibs up; the one in hand stands taller. */
+.pens {
+  display: flex;
+  align-self: stretch;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  clip-path: inset(-22px 0 0 0);
+}
+.pen {
+  position: relative;
+  display: block;
+  width: 34px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pen input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pen svg {
+  position: absolute;
+  left: 2px;
+  top: 14px;
+  width: 30px;
+  height: 71px;
+  stroke: none;
+}
+.pen .nib,
+.pen .band {
+  fill: var(--pen);
+}
+.pen .collar {
+  fill: var(--ink-2);
+}
+.pen .barrel {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+.draw-page[data-tool="draw"] .pen input:checked ~ svg {
+  transform: translateY(-20px);
+}
+.pen input:focus-visible ~ svg {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+@media (hover: hover) {
+  .pen:hover svg {
+    transform: translateY(-5px);
+  }
+  .tool:not(:disabled, [aria-pressed="true"], [aria-expanded="true"]):hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .sel-bar button:hover,
+  .menu button:hover {
+    background: var(--surface-2);
+  }
+  .name-picks button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+
+.go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 62px;
+  padding: 0 26px 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 12px 26px -12px var(--accent);
+  color: var(--accent-ink);
+  font: 700 1.16rem/1 var(--hand);
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.go svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.3;
+}
+.go-back {
+  background: var(--ink);
+  box-shadow: 0 12px 26px -14px var(--ink);
+  color: var(--bg);
+}
+.go:active {
+  transform: scale(0.975);
+}
+.code-toggle {
+  display: none;
+}
+
+/* From ink to diagram, by hand: the slider is the paper filling with the wash. */
+.tide {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  color: var(--ink-2);
+  font: 580 0.93rem/1 var(--font);
+}
+.tide span:first-child {
+  font-family: var(--hand);
+}
+.tide input {
+  --at: calc(var(--tide, 0) * 100%);
+  width: 190px;
+  height: 44px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: grab;
+}
+.tide input::-webkit-slider-runnable-track {
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--wash-line) var(--at), var(--surface-2) var(--at));
+}
+.tide input::-moz-range-track {
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--wash-line) var(--at), var(--surface-2) var(--at));
+}
+.tide input::-webkit-slider-thumb {
+  width: 28px;
+  height: 28px;
+  margin-top: -9px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--shadow);
+  appearance: none;
+}
+.tide input::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--shadow);
+}
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--ink-2);
+  font: 560 0.93rem/1.2 var(--font);
+  cursor: pointer;
+}
+.switch input {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 22px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--line-strong);
+  appearance: none;
+  cursor: pointer;
+}
+.switch input::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.switch input:checked {
+  background: var(--accent);
+}
+.switch input:checked::before {
+  transform: translateX(14px);
+}
+
+/* ─── menus ──────────────────────────────────────────────────────────────── */
+
+.more {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 16px);
+  z-index: 20;
+  display: grid;
+  gap: 1px;
+  width: 316px;
+  max-height: min(72dvh, 640px);
+  margin: 0;
+  padding: 7px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  list-style: none;
+}
+.menu button {
+  position: relative;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--ink);
+  font: 470 0.96rem/1.25 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.menu button:disabled {
+  color: var(--ink-3);
+  opacity: 0.55;
+  cursor: default;
+}
+.menu [role^="menuitemc"],
+.menu [role="menuitemradio"] {
+  padding-left: 40px;
+}
+.menu [aria-checked="true"]::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 50%;
+  width: 6px;
+  height: 11px;
+  margin-top: -8px;
+  border: solid var(--accent);
+  border-width: 0 2.2px 2.2px 0;
+  transform: rotate(42deg);
+}
+.menu button small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 0.83rem;
+}
+.menu [role="separator"] {
+  height: 1px;
+  margin: 5px 8px;
+  background: var(--line);
+}
+.menu button:focus-visible {
+  outline-offset: -2px;
+}
+.tool-menu {
+  right: auto;
+  left: 0;
+}
+.tool-menu button {
+  padding-block: 9px;
+}
+.menu-head {
+  margin: 10px 12px 4px;
+  color: var(--ink-3);
+  font: 620 0.84rem/1.2 var(--font);
+}
+.menu-head:first-child {
+  margin-top: 5px;
+}
+.add-shapes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+}
+.add-shapes button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 7px;
+  font-size: 0.92rem;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.add-shapes svg {
+  flex: none;
+  width: 26px;
+  height: 20px;
+  stroke-width: 1.5;
+}
+.add-arrows {
+  grid-template-columns: minmax(0, 1fr);
+}
+.add-templates {
+  display: grid;
+  gap: 1px;
+}
+
+/* ─── the code card ──────────────────────────────────────────────────────── */
+
+.card {
+  position: absolute;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 10px 14px;
+}
+.tabs {
+  display: flex;
+  gap: 16px;
+  margin-right: auto;
+}
+.tabs button {
+  min-height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: 620 1rem/1 var(--font);
+  cursor: pointer;
+}
+.tabs button[aria-selected="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2.5px 0 var(--accent);
+}
+/* With room for both, the code stands over the names, and there is nothing to choose between. */
+.is-both .tabs #tab-names {
+  display: none;
+}
+.is-both .tabs #tab-code {
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 1.06rem;
+  cursor: default;
+}
+.panel h2 {
+  margin: 16px 0 2px;
+  font: 620 1.06rem/1.3 var(--font);
+}
+.card:not(.is-both) .panel h2 {
+  display: none;
+}
+.panel[hidden],
+#panel-names:not(:has(.name-row, .status)) {
+  display: none;
+}
+.is-both #panel-names {
+  flex: 0 1 auto;
+  max-height: 48%;
+}
+.panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 14px;
+}
+/* With a fault to show, or little height, what is under the code scrolls with it and never runs into the foot. */
+#panel-code {
+  padding-top: 3px;
+  overflow-y: auto;
+}
+#panel-code > * {
+  flex-shrink: 0;
+}
+#panel-code > .code-box {
+  flex-shrink: 1;
+}
+.panel .btn {
+  align-self: flex-start;
+  margin: 8px 0 4px;
+}
+.code-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: var(--surface-2);
+}
+.code-box:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.code,
+.code-colors {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 13px 15px;
+  overflow: auto;
+  border: 0;
+  background: none;
+  font: 460 0.86rem/1.62 var(--mono);
+  tab-size: 2;
+  white-space: pre;
+}
+.code {
+  color: transparent;
+  caret-color: var(--ink);
+  resize: none;
+}
+.code:focus {
+  outline: none;
+}
+.code::placeholder {
+  color: var(--ink-3);
+  white-space: pre-wrap;
+}
+.code::selection {
+  background: color-mix(in oklab, var(--accent) 26%, transparent);
+}
+.code-colors {
+  overflow: hidden;
+  color: var(--ink);
+  pointer-events: none;
+}
+.code-colors i {
+  font-style: normal;
+}
+.code-colors .k {
+  color: var(--accent);
+  font-weight: 640;
+}
+.code-colors .s {
+  color: var(--ink);
+  font-weight: 640;
+}
+.code-colors .a,
+.code-colors .p {
+  color: var(--ink-3);
+}
+.code-colors .c {
+  color: var(--ink-3);
+}
+.code-colors .is-new {
+  border-radius: 4px;
+  background: var(--wash);
+}
+.err {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--error-soft);
+  color: var(--error);
+  font: 480 0.9rem/1.4 var(--font);
+  overflow-wrap: anywhere;
+}
+.note {
+  margin: 0 0 10px;
+  color: var(--ink-3);
+  font: 450 0.88rem/1.4 var(--font);
+}
+.names {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  margin: 0 -14px;
+  padding: 0 14px 10px;
+  overflow-y: auto;
+}
+.names .status {
+  margin: 0;
+}
+.name-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 116px;
+  gap: 6px;
+  align-items: center;
+}
+.name-row label {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.name-row .tag {
+  flex: none;
+  min-width: 34px;
+  padding: 0 0 0 11px;
+  color: var(--accent);
+  font: 640 0.82rem/1 var(--mono);
+}
+.name-row input {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: 520 0.95rem/1 var(--font);
+}
+.name-row select,
+.pick select {
+  height: 42px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 480 0.88rem/1 var(--font);
+}
+.shape-note {
+  color: var(--ink-3);
+  font: 450 0.88rem/1.2 var(--font);
+}
+.card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 14px 14px;
+}
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font: 500 0.92rem/1 var(--font);
+}
+.card-foot .switch {
+  padding: 0;
+}
+.saves {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 7px;
+}
+.saves .btn {
+  flex: 1 1 0;
+  padding: 0 6px;
+}
+.status {
+  color: var(--ink-2);
+  font: 480 0.88rem/1.3 var(--font);
+}
+.status:empty {
+  display: none;
+}
+.btn-ink {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* Beside the drawing on a wide screen. */
+@media (min-width: 1000px) {
+  .draw-page:not(.no-card) {
+    --card: 404px;
+  }
+  .card {
+    top: 14px;
+    right: 14px;
+    bottom: 14px;
+    width: 376px;
+  }
+  .draw-page.no-card .card {
+    display: none;
+  }
+  .draw-page.no-card .code-toggle {
+    display: inline-flex;
+  }
+}
+/* Over the foot of the sheet below that, called up by its button. */
+@media (max-width: 999px) {
+  .card {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: 620px;
+    height: min(66dvh, 620px);
+    margin-inline: auto;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+    visibility: hidden;
+    transform: translateY(102%);
+  }
+  .draw-page.has-card .card {
+    visibility: visible;
+    transform: none;
+  }
+  .code-toggle {
+    display: inline-flex;
+  }
+}
+.code-toggle {
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: auto;
+  height: 62px;
+  margin-left: 10px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+}
+
+/* On a phone, or wherever the tools do not fit in one row beside the card: the big button in the thumb's reach, undo and
+   the code beside it, and the pens along the foot. */
+@media (max-width: 760px), (max-width: 939px) and (min-height: 481px), (min-width: 1000px) and (max-width: 1259px) and (min-height: 481px) {
+  .dock-wrap {
+    gap: 6px;
+  }
+  .dock {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+    width: 100%;
+    max-width: 440px;
+  }
+  .dock-side {
+    grid-area: 1 / 1;
+    height: 56px;
+    padding: 0 4px;
+    border-radius: 999px;
+  }
+  .dock-go {
+    grid-area: 1 / 2;
+    gap: 10px;
+  }
+  .draw-page[data-view="diagram"] .dock-go {
+    grid-column: 1 / -1;
+  }
+  .go {
+    flex: 1 1 auto;
+    height: 56px;
+    padding: 0 12px;
+    font-size: 1.1rem;
+  }
+  .code-toggle {
+    height: 56px;
+    margin-left: 0;
+    padding: 0 16px;
+  }
+  .code-toggle span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tray {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    height: 60px;
+  }
+  .rule {
+    margin: 0 2px;
+  }
+  .pens {
+    flex: 1 1 auto;
+    justify-content: space-around;
+  }
+  .pen {
+    width: 30px;
+  }
+  .pen svg {
+    left: 1px;
+    width: 28px;
+  }
+  .tool {
+    width: 41px;
+  }
+  .tool.wide span {
+    white-space: nowrap;
+  }
+  .tide {
+    flex: 1 1 0;
+    gap: 8px;
+    padding: 0 6px;
+  }
+  .tide input {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 60px;
+  }
+  .tide span:last-of-type {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tray .switch {
+    gap: 7px;
+    padding: 0 3px;
+    font-size: 0.88rem;
+    white-space: nowrap;
+  }
+  /* With larger words the diagram's own tools take a second row. */
+  .tray.diagram-only {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 60px;
+  }
+  .tray.diagram-only .tool.wide {
+    margin-left: auto;
+  }
+  .tray .tool.wide {
+    gap: 5px;
+    padding: 0 6px;
+  }
+  .tray.diagram-only .rule {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .draw-page {
+    --edge: 10px;
+  }
+  .menu {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(150px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: 440px;
+    max-height: calc(100dvh - 230px);
+    margin-inline: auto;
+  }
+}
+/* A phone on its side: one low row. */
+@media (max-height: 480px) and (min-width: 540px) {
+  .dock-wrap {
+    gap: 4px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+  .dock {
+    display: flex;
+    width: auto;
+    max-width: 100%;
+    gap: 7px;
+  }
+  .dock-side,
+  .tray,
+  .go,
+  .code-toggle {
+    height: 50px;
+  }
+  .dock-side,
+  .tray {
+    padding: 0 4px;
+  }
+  .tool {
+    width: 38px;
+    height: 40px;
+  }
+  .tool.wide,
+  .code-toggle {
+    width: auto;
+  }
+  .tray.diagram-only {
+    flex-wrap: nowrap;
+    height: 50px;
+    min-height: 0;
+  }
+  .tray,
+  .tide {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .tide input {
+    flex: 0 1 190px;
+    min-width: 60px;
+  }
+  .tray .switch,
+  .tray .tool.wide {
+    flex: none;
+    white-space: nowrap;
+  }
+  .pen {
+    width: 27px;
+  }
+  .pen svg {
+    left: 0;
+    width: 27px;
+  }
+  .rule {
+    margin: 0 2px;
+  }
+  .go {
+    padding: 0 15px 0 12px;
+    font-size: 1rem;
+  }
+  .menu {
+    bottom: 66px;
+    max-height: calc(100dvh - 90px);
+  }
+  .pad-hint {
+    top: 8px;
+  }
+  .pad-hint .hint-more {
+    display: none;
+  }
+  .pad-hint .hint-lead br {
+    display: none;
+  }
+}
+
+/* There, the card comes in from the side, beside what it names. */
+@media (max-height: 480px) and (min-width: 540px) and (max-width: 999px) {
+  .dock-go {
+    gap: 7px;
+  }
+  .code-toggle {
+    margin-left: 0;
+    padding: 0 14px;
+  }
+  .code-toggle span,
+  .tide span:last-of-type {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .card {
+    top: 0;
+    left: auto;
+    width: min(400px, 58vw);
+    height: auto;
+    margin: 0;
+    border-width: 0 0 0 1px;
+    z-index: 45;
+    border-radius: 22px 0 0 22px;
+    transform: translateX(102%);
+  }
+  #names-note {
+    display: none;
+  }
+  .card-head {
+    padding-block: 4px;
+  }
+  .card-foot {
+    padding-block: 8px;
+  }
+  .code-box {
+    min-height: 60px;
+  }
+  .draw-page.has-card .dock-wrap {
+    visibility: hidden;
+  }
+}
+@media (max-height: 480px) and (min-width: 1000px) and (max-width: 1060px) {
+  .dock {
+    gap: 5px;
+  }
+}
+@media (max-height: 480px) and (min-width: 540px) and (max-width: 690px) {
+  .dock {
+    gap: 4px;
+  }
+  .dock-side,
+  .tray {
+    padding: 0 2px;
+  }
+  .tool {
+    width: 33px;
+  }
+  .tool.wide,
+  .code-toggle {
+    width: auto;
+  }
+  .pen,
+  .pen svg {
+    width: 22px;
+  }
+  .rule {
+    margin: 0;
+  }
+  .go {
+    gap: 5px;
+    padding: 0 11px 0 9px;
+    font-size: 0.94rem;
+  }
+  .code-toggle {
+    padding: 0 11px;
+  }
+}
+
+/* ─── full screen ────────────────────────────────────────────────────────── */
+
+.is-full .site-header {
+  display: none;
+}
+
+/* ─── about ──────────────────────────────────────────────────────────────── */
+
+.about {
+  width: min(92vw, 560px);
+  max-height: 86dvh;
+  padding: 28px 28px 22px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+}
+.about::backdrop {
+  background: oklch(0.2 0.03 236 / 0.4);
+}
+.about h2 {
+  margin: 0 0 10px;
+  font: 700 1.6rem/1.15 var(--hand);
+  letter-spacing: -0.02em;
+}
+.about p {
+  margin: 0 0 12px;
+  color: var(--ink-2);
+  font: 440 0.98rem/1.55 var(--font);
+}
+.about .site-credit {
+  margin-top: 18px;
+}
+.about .site-credit ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.about-close {
+  float: right;
+  margin: -8px -8px 0 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pen svg {
+    transition: transform 220ms cubic-bezier(0.2, 1.3, 0.4, 1);
+  }
+  .card {
+    transition:
+      transform 300ms cubic-bezier(0.2, 0.9, 0.3, 1),
+      visibility 300ms;
+  }
+  .switch input,
+  .switch input::before {
+    transition:
+      transform 160ms ease-out,
+      background-color 160ms ease-out;
+  }
+  .code-colors .is-new {
+    animation: written 1.4s ease-out forwards;
+  }
+  @keyframes written {
+    to {
+      background: transparent;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .code-colors .is-new {
+    background: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .tray .tool:not(.wide) {
+    width: 39px;
+  }
+}
+/* The narrowest phones: the same tools, closer together. */
+@media (max-width: 385px) {
+  /* The wave goes where there is no room for it beside the word. */
+  .go {
+    flex-wrap: wrap-reverse;
+    align-content: flex-end;
+    gap: 0 6px;
+    min-width: 0;
+    padding: 0 8px;
+    overflow: hidden;
+    font-size: min(1.1rem, 5vw);
+  }
+  .go svg {
+    width: 20px;
+    height: 56px;
+  }
+  .go span {
+    line-height: 56px;
+  }
+  .code-toggle {
+    padding: 0 13px;
+  }
+  .tide {
+    gap: 6px;
+  }
+  .sel-bar button {
+    font-size: 0.86rem;
+  }
+  .tray .tool:not(.wide) {
+    width: 34px;
+  }
+  .tray .pen {
+    width: 25px;
+  }
+  .tray .pen svg {
+    left: 0;
+    width: 25px;
+  }
+  .tray .rule {
+    margin: 0;
+  }
+  .tray .switch span:last-child,
+  .tray .tool.wide {
+    font-size: 0.82rem;
+  }
+}
+@media (max-width: 340px) {
+  .tray .tool:not(.wide) {
+    width: 32px;
+  }
+  .tray .pen,
+  .tray .pen svg {
+    width: 24px;
+  }
+  .add-shapes button {
+    gap: 6px;
+    padding: 0 4px;
+  }
+  .add-shapes svg {
+    width: 24px;
+  }
+}

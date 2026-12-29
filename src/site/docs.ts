@@ -26,12 +26,12 @@ export const DOCS: DocSection[] = [
       {
         slug: "quickstart",
         title: "Quickstart",
-        summary: "Draw shapes and lines, press Mermaidify, name what it found, and copy the Mermaid or save the diagram.",
+        summary: "Draw a flowchart, write in it, and watch it read; then turn the ink into its diagram, and copy the Mermaid or save the picture.",
       },
       {
         slug: "drawing-tips",
         title: "Drawing for a clean reading",
-        summary: "Habits that help the reader: closed shapes, lines that end near their shapes, small heads, clear dashes, and room to draw.",
+        summary: "Habits that help the reader: closed shapes, lines that end near their shapes, clear dashes, words with room around them, and simple doodles.",
       },
     ],
   },
@@ -52,7 +52,7 @@ export const DOCS: DocSection[] = [
       {
         slug: "tools",
         title: "Tools",
-        summary: "Drawing with a pen, a finger, or a mouse; moving and zooming; the eraser's two kinds; choosing, moving, copying, and snapping strokes; adding shapes, arrows, and templates; names on the drawing; full screen; and the keys.",
+        summary: "Reading as you draw; from ink to diagram; running a diagram; pens, fingers, and palms; the eraser's two kinds; choosing, moving, and snapping strokes; adding shapes and templates; and the keys.",
       },
       {
         slug: "saving",
@@ -68,12 +68,12 @@ export const DOCS: DocSection[] = [
       {
         slug: "reader",
         title: "How the reader works",
-        summary: "The five steps from strokes to Mermaid, with the sizes and limits each one uses.",
+        summary: "How words and things are told from shapes and lines, and the five steps from strokes to Mermaid, with the sizes and limits each one uses.",
       },
       {
         slug: "accuracy",
         title: "How well it reads",
-        summary: "The reader's scores on drawings people made and on generated drawings, measured on every build, and what they cannot tell you.",
+        summary: "The reader's scores on drawings people made, with and without names written in, and on generated drawings, and what they cannot tell you.",
       },
     ],
   },
@@ -87,8 +87,8 @@ export const DOCS: DocSection[] = [
         summary: "What stays on your device, what mermaidify cannot do yet, and the work it is built on.",
         cards: [
           { anchor: "privacy", title: "Privacy", summary: "Nothing you draw or type leaves your device, and the site uses no cookies, analytics, or third-party requests." },
-          { anchor: "limits", title: "What it cannot do yet", summary: "Handwriting on the drawing, other kinds of diagram, and the parts of a state diagram it does not read." },
-          { anchor: "credits", title: "Credits", summary: "Mermaid, the fonts, the icons, and the license." },
+          { anchor: "limits", title: "What it cannot do yet", summary: "Every hand and every language, photos of a diagram, other kinds of diagram, and parts of a state diagram." },
+          { anchor: "credits", title: "Credits", summary: "Mermaid, the people's drawings the reader learned from, the font, the icons, and the license." },
         ],
       },
     ],

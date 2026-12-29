@@ -1,6 +1,6 @@
 /*
- * The header and the footer of every page, after grooph's site: a night bar with the mark, the links, and the theme
- * menu, and the footer. src/site/chrome.ts writes the markup. The colors are tokens.css's variables.
+ * The header and the footer of every page. src/site/chrome.ts writes the markup; the colors are tokens.css's. The
+ * header lies on the page's own paper: the mark, the links, and the theme menu, with nothing behind them.
  */
 
 .site-wrap {
@@ -10,63 +10,46 @@
 .site-header [hidden] {
   display: none !important;
 }
-.site-header :focus-visible,
-.site-footer :focus-visible {
-  outline: 3px solid var(--bright);
-  outline-offset: 3px;
-  border-radius: 4px;
-}
-
-/* ─── the header ─────────────────────────────────────────────────────────── */
 
 .site-header {
   position: relative;
-  z-index: 10;
+  z-index: 30;
   padding-top: env(safe-area-inset-top);
-  border-bottom: 1px solid oklch(1 0 0 / 0.07);
-  background: var(--night);
-  color: var(--night-ink);
-  font: 600 0.95rem/1.4 var(--font);
-  -webkit-font-smoothing: antialiased;
+  color: var(--ink);
+  font: 560 0.95rem/1.4 var(--font);
 }
 .site-header .site-wrap {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 20px;
-  min-height: 60px;
+  gap: 4px;
+  min-height: 68px;
 }
 .site-logo {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-height: 44px;
-  margin: 0;
-  color: var(--night-ink);
-  font-size: 1.08rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  margin-right: 14px;
+  color: var(--ink);
+  font: 700 1.24rem/1 var(--hand);
+  letter-spacing: -0.02em;
   text-decoration: none;
 }
 .site-logo svg {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
 }
-/* The mark: a mermaid and her bubbles in the theme's accent on a tile of the night. */
+/* The mark: a mermaid and her bubbles, in the accent on the wash. */
 .site-logo rect {
-  fill: var(--night-line);
+  fill: var(--wash);
 }
 .site-logo path {
-  fill: var(--bright);
-}
-.site-nav {
-  margin-left: auto;
+  fill: var(--accent);
 }
 .site-nav ul {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -75,74 +58,74 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 12px;
-  border-radius: 8px;
-  color: var(--night-muted);
+  border-radius: 999px;
+  color: var(--ink-2);
   text-decoration: none;
-  transition:
-    color 150ms ease-out,
-    background-color 150ms ease-out;
 }
 .site-nav a[aria-current] {
-  background: oklch(1 0 0 / 0.1);
-  color: var(--night-ink);
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 7px;
 }
 .site-nav svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 .site-menu-toggle,
 .site-theme-toggle {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  min-width: 44px;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--night-line);
-  border-radius: var(--radius);
+  border: 0;
+  border-radius: 999px;
   background: transparent;
-  color: var(--night-ink);
+  color: var(--ink-2);
   font: inherit;
   cursor: pointer;
 }
 .site-menu-toggle {
   display: none;
-  margin-left: auto;
-  padding: 0 14px;
 }
 .site-menu-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
-/* The theme menu: the site's look, kept in this browser. */
+/* The theme menu: each look as a scrap of its paper with a stroke of its ink. */
 .site-theme {
   position: relative;
   flex: none;
 }
 .site-theme-dot {
   flex: none;
-  width: 12px;
-  height: 12px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: var(--dot, var(--bright));
-  box-shadow: 0 0 0 1px oklch(1 0 0 / 0.3);
+  background: linear-gradient(135deg, var(--dot-wash, var(--wash)) 50%, var(--dot, var(--accent)) 50%);
+  box-shadow: 0 0 0 1px oklch(0.4 0.02 236 / 0.25);
 }
 .site-theme-list {
   position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  z-index: 11;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 31;
   display: grid;
   gap: 2px;
-  min-width: 200px;
+  min-width: 190px;
   margin: 0;
   padding: 6px;
-  border: 1px solid var(--night-line);
-  border-radius: var(--radius-lg);
-  background: var(--night-2);
-  box-shadow: var(--shadow-night);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
   list-style: none;
 }
 .site-theme-list button {
@@ -153,9 +136,9 @@
   min-height: 44px;
   padding: 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--night-ink);
+  color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -164,26 +147,23 @@
   width: 16px;
   height: 16px;
   margin-left: auto;
-  color: var(--bright);
+  color: var(--accent);
   visibility: hidden;
 }
 .site-theme-list button[aria-checked="true"] svg {
   visibility: visible;
 }
 @media (hover: hover) {
-  .site-nav a:hover {
-    background: oklch(1 0 0 / 0.07);
-    color: var(--night-ink);
-  }
+  .site-nav a:hover,
   .site-theme-toggle:hover,
   .site-theme-toggle[aria-expanded="true"],
   .site-menu-toggle:hover,
   .site-theme-list button:hover {
-    background: oklch(1 0 0 / 0.07);
+    background: var(--surface-2);
+    color: var(--ink);
   }
 }
-/* Below 1024 px the theme switch shows only its dot. */
-@media (max-width: 1023px) {
+@media (max-width: 1100px) {
   .site-theme-label {
     position: absolute;
     width: 1px;
@@ -192,183 +172,171 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-}
-/* Below 861 px the links fold under a Menu button. A page with no script has no button, and its links wrap instead. */
-@media (max-width: 860px) {
-  .site-header .site-wrap {
-    gap: 0 10px;
+  .site-theme-list {
+    left: auto;
+    right: 0;
   }
-  .site-nav {
-    flex-basis: 100%;
-    margin: 0 0 10px;
+}
+/* On a narrow screen the links fold under a Menu button. A page with no script has no button, and its links stay. */
+@media (max-width: 760px) {
+  .site-header .site-wrap {
+    min-height: 60px;
+  }
+  .has-menu .site-logo {
+    margin-right: auto;
   }
   .has-menu .site-menu-toggle {
     display: inline-flex;
+    order: 3;
   }
   .has-menu .site-nav {
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 100%;
+    right: var(--gutter);
+    top: calc(100% - 4px);
     display: none;
-    margin: 0;
-    padding: 8px var(--gutter) 18px;
-    border-bottom: 1px solid var(--night-line);
-    background: var(--night);
-    box-shadow: var(--shadow-night);
+    min-width: 220px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
   }
   .has-menu .site-nav.is-open {
     display: block;
   }
   .has-menu .site-nav ul {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
+    display: grid;
   }
   .has-menu .site-nav a {
-    min-height: 48px;
-    font-size: 1.02rem;
+    border-radius: 10px;
+  }
+  .site-menu-toggle span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
 }
 
 /* ─── the footer ─────────────────────────────────────────────────────────── */
 
 .site-footer {
-  padding: 56px 0 calc(40px + env(safe-area-inset-bottom));
-  background: var(--night);
-  color: var(--night-muted);
-  font: 400 0.94rem/1.6 var(--font);
-  -webkit-font-smoothing: antialiased;
+  margin-top: clamp(56px, 9vw, 112px);
+  padding: 44px 0 calc(28px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font: 440 0.95rem/1.55 var(--font);
 }
 .site-footer .site-wrap {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
-  gap: 32px;
-}
-.site-footer .site-logo {
-  margin-bottom: 8px;
+  grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
+  gap: 32px 48px;
 }
 .site-footer p {
-  margin: 0;
+  max-width: 46ch;
+  margin: 10px 0 0;
 }
 .site-footer h2 {
-  margin: 0 0 10px;
-  color: var(--night-ink);
-  font-size: 0.95rem;
-  font-weight: 700;
+  margin: 12px 0 8px;
+  color: var(--ink);
+  font: 650 0.95rem/1.3 var(--font);
 }
 .site-footer ul {
-  display: grid;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.site-footer a {
-  color: var(--night-muted);
-  text-decoration: none;
-}
 .site-footer li a {
   display: inline-block;
-  padding: 2px 0;
+  padding: 7px 0;
+  color: var(--ink-2);
+  text-decoration: none;
 }
 .site-credit {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  padding-top: 24px;
-  border-top: 1px solid var(--night-line);
+  gap: 10px 22px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
 }
-.site-made {
-  color: var(--night-ink);
-  font-weight: 600;
+.site-credit .site-made {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 560;
 }
-.site-footer .site-made a {
-  color: var(--night-ink);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklch, var(--bright) 60%, transparent);
-  text-underline-offset: 0.2em;
+.site-credit .site-made a {
+  color: inherit;
 }
-.site-footer .site-social {
+.site-social {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
 }
-.site-footer .site-social a {
-  display: grid;
+.site-social a {
+  display: grid !important;
   place-items: center;
   width: 44px;
   height: 44px;
-  padding: 0;
-  border-radius: 10px;
-  transition:
-    color 150ms ease-out,
-    background-color 150ms ease-out;
+  padding: 0 !important;
+  border-radius: 50%;
+  color: var(--ink-2);
 }
 .site-social svg {
-  width: 19px;
-  height: 19px;
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
 }
-.site-footer .site-sponsor {
+.site-sponsor {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
   margin-left: auto;
-  padding: 0 14px;
-  border: 1px solid var(--night-line);
+  padding: 0 16px;
+  border: 1.5px solid var(--line-strong);
   border-radius: 999px;
-  color: var(--night-ink);
-  font-size: 0.9rem;
+  color: var(--ink);
   font-weight: 600;
+  text-decoration: none;
 }
 .site-sponsor svg {
   width: 17px;
   height: 17px;
-  color: oklch(0.78 0.13 5);
+  fill: var(--accent);
 }
-.site-fine {
+.site-footer .site-fine {
   grid-column: 1 / -1;
-  font-size: 0.85rem;
+  max-width: 90ch;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 0.87rem;
 }
-.site-footer .site-fine a {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+.site-fine a {
+  color: inherit;
 }
 @media (hover: hover) {
-  .site-footer a:hover {
-    color: var(--night-ink);
+  .site-footer li a:hover {
+    color: var(--accent);
     text-decoration: underline;
   }
-  .site-footer .site-social a:hover {
-    background: oklch(1 0 0 / 0.08);
-    text-decoration: none;
+  .site-social a:hover {
+    background: var(--surface-2);
+    color: var(--ink);
   }
-  .site-footer .site-sponsor:hover {
-    border-color: var(--night-muted);
-    background: oklch(1 0 0 / 0.05);
-    text-decoration: none;
+  .site-sponsor:hover {
+    border-color: var(--accent);
   }
 }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .site-footer .site-wrap {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 1fr 1fr;
   }
-  .site-footer .site-sponsor {
+  .site-footer .site-wrap > div:first-child {
+    grid-column: 1 / -1;
+  }
+  .site-sponsor {
     margin-left: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .site-nav a,
-  .site-footer .site-social a {
-    transition: none;
-  }
-}
-@media print {
-  .site-header,
-  .site-footer {
-    display: none;
   }
 }

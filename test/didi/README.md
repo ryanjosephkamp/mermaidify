@@ -17,3 +17,9 @@ The changes from the dataset: only drawings from its `test` split, the chart pla
 app showed it, everything scaled so a standard node is 120 units wide, points within 2 units of the last one kept
 left out, numbers rounded to a tenth, and timestamps dropped. `scripts/didi.ts` makes the file again from the
 dataset; `scripts/measure.ts` scores the reader on it.
+
+`named.json.gz` holds 300 more, from the same split, that people drew with the chart's names written in its shapes and
+beside its lines. Each entry has the same parts, and each of its `nodes` has the `name` that was to be written, and
+each of its `edges` ends with one. `scripts/ink/named_cases.py` made the file, and `scripts/measure-named.ts` scores the
+reader with its networks on it. `named.figures.json` is what it scored when the networks were last changed. No network
+was trained on any of these.

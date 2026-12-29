@@ -1,6 +1,6 @@
 /**
  * The header's script, on every page: folds the links under a Menu button on a narrow screen and runs the theme menu.
- * The pages read the same without it. After grooph's site script.
+ * The pages read the same without it.
  */
 import { THEME_KEY } from "./chrome.ts";
 
@@ -10,7 +10,7 @@ export function initChrome(onTheme?: () => void): void {
   const header = document.querySelector<HTMLElement>(".site-header");
   if (!header) return;
 
-  // The Menu button: the links fold under it below 861 px (chrome.css).
+  // The Menu button: the links fold under it on a narrow screen (chrome.css).
   const menu = header.querySelector<HTMLButtonElement>(".site-menu-toggle")!;
   const nav = header.querySelector<HTMLElement>(".site-nav")!;
   const fold = (open: boolean) => {
@@ -40,7 +40,7 @@ export function initChrome(onTheme?: () => void): void {
     else root.dataset.theme = chosen.dataset.themeId;
     for (const item of items) item.setAttribute("aria-checked", String(item === chosen));
     toggle.setAttribute("aria-label", "Theme: " + chosen.textContent!.trim());
-    if (bar) bar.content = getComputedStyle(header).backgroundColor;
+    if (bar) bar.content = getComputedStyle(document.body).backgroundColor;
     return chosen;
   };
   const close = (focus: boolean) => {
@@ -123,7 +123,7 @@ export function initChrome(onTheme?: () => void): void {
   });
   // The system's light or dark setting changes the colors too.
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (bar) bar.content = getComputedStyle(header).backgroundColor;
+    if (bar) bar.content = getComputedStyle(document.body).backgroundColor;
     onTheme?.();
   });
 }

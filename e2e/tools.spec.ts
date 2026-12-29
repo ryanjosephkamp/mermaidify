@@ -5,7 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
-import { along, box, code, drawBoxToDiamond, fresh, mermaidify, stroke, type Pt } from "./helpers.ts";
+import { along, box, code, drawBoxToDiamond, field, fresh, mermaidify, ink, more, type Pt, readOnDemand, stroke, tool } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => fresh(page));
 
@@ -39,33 +39,32 @@ const painted = (page: Page, [x, y]: Pt, w: number, h: number) =>
     },
     { x, y, w, h },
   );
-const selectTool = (page: Page) => page.locator('button[data-tool="select"]');
 
 test("the eraser and the select tool, tapped again, offer their kinds, and the kind chosen is kept", async ({ page }) => {
-  const eraser = page.locator('button[data-tool="erase"]'), menu = page.locator("#tool-menu");
-  await eraser.click();
+  const menu = page.locator("#tool-menu");
+  await tool(page, "erase");
   await expect(menu).toBeHidden();
-  await eraser.click();
+  await tool(page, "erase");
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitemradio", { name: /Erase whole strokes/ })).toHaveAttribute("aria-checked", "true");
   await menu.getByRole("menuitemradio", { name: /only what it passes over/ }).click();
   await expect(menu).toBeHidden();
   await expect(page.locator("#pad")).toHaveAttribute("data-tool", "cut");
-  await selectTool(page).click();
-  await selectTool(page).click();
+  await tool(page, "select");
+  await tool(page, "select");
   await menu.getByRole("menuitemradio", { name: /lasso/ }).click();
   await page.reload();
-  await eraser.click();
+  await tool(page, "erase");
   await expect(page.locator("#pad")).toHaveAttribute("data-tool", "cut");
-  await selectTool(page).click();
-  await selectTool(page).click();
+  await tool(page, "select");
+  await tool(page, "select");
   await expect(menu.getByRole("menuitemradio", { name: /lasso/ })).toHaveAttribute("aria-checked", "true");
 });
 
 test("with Select, a press on a stroke moves it at once, and a box dragged on the bare drawing chooses what it reaches", async ({ page }) => {
   await stroke(page, box(60, 40, 160, 60), "mouse");
   await stroke(page, box(60, 200, 160, 60), "mouse");
-  await selectTool(page).click();
+  await tool(page, "select");
   await stroke(page, along([[61, 41], [161, 41], [261, 41]]), "mouse");
   const [moved] = await kept(page);
   expect(moved.pts[0][0]).toBeCloseTo(260, 0);
@@ -77,7 +76,7 @@ test("with Select, a press on a stroke moves it at once, and a box dragged on th
 
 test("with Select, Shift and a click add a stroke to what is chosen, or take it away", async ({ page }) => {
   for (const y of [40, 140, 240]) await stroke(page, box(60, y, 160, 60), "mouse");
-  await selectTool(page).click();
+  await tool(page, "select");
   await click(page, [61, 41]);
   await click(page, [61, 141], { shiftKey: true });
   // Inside a box, away from its outline, with Shift held: a click adds it.
@@ -90,15 +89,15 @@ test("with Select, Shift and a click add a stroke to what is chosen, or take it 
 });
 
 test("the hand, Space with a drag, and the wheel move and zoom the drawing", async ({ page }) => {
-  await page.locator('button[data-tool="hand"]').click();
+  await tool(page, "hand");
   await stroke(page, along([[200, 200], [300, 200]]), "mouse");
   expect(await kept(page)).toHaveLength(0);
-  await page.locator('button[data-tool="draw"]').click();
+  await tool(page, "draw");
   await stroke(page, along([[150, 100], [200, 100]]), "mouse");
   expect((await kept(page))[0].pts[0][0]).toBeCloseTo(50, 0);
-  // Space held with the pointer over the drawing: a drag moves the drawing again and draws nothing, though the pen's
-  // button, just pressed, still has the focus.
-  await expect(page.locator('button[data-tool="draw"]')).toBeFocused();
+  // Space held with the pointer over the drawing: a drag moves the drawing again and draws nothing, though the pen just
+  // chosen still has the focus.
+  await expect(page.locator('#inks [value="ink"]')).toBeFocused();
   await one(page, "pointermove", [200, 300], 0);
   await page.keyboard.down("Space");
   await stroke(page, along([[200, 300], [250, 300]]), "mouse");
@@ -108,7 +107,7 @@ test("the hand, Space with a drag, and the wheel move and zoom the drawing", asy
   expect(all).toHaveLength(2);
   expect(all[1].pts[0][0]).toBeCloseTo(0, 0);
   // With the eraser's button in focus, Space and a drag erase nothing, and letting Space go does not press the button.
-  await page.locator('button[data-tool="erase"]').click();
+  await tool(page, "erase");
   await one(page, "pointermove", [200, 150], 0);
   await page.keyboard.down("Space");
   await stroke(page, along([[150, 150], [200, 150]]), "mouse");
@@ -125,44 +124,51 @@ test("the hand, Space with a drag, and the wheel move and zoom the drawing", asy
 });
 
 test("a name stays on its shape on the drawing as more is drawn, and the switch in More hides names", async ({ page }) => {
+  await readOnDemand(page);
   await stroke(page, box(60, 40, 160, 60), "pen");
   const bare = await painted(page, [140, 70], 70, 16);
   await mermaidify(page);
-  await page.locator("#name-A").fill("Start here");
+  await (await field(page, "#name-A")).fill("Start here");
   await stroke(page, along([[300, 300], [340, 330]]), "pen");
   await expect(page.locator("#pad")).not.toHaveAttribute("data-read");
   await expect.poll(() => painted(page, [140, 70], 70, 16)).toBeGreaterThan(bare + 60);
-  await page.locator("#more").click();
-  await page.getByRole("menuitemcheckbox", { name: "Show names on the drawing" }).click();
+  await more(page);
+  await page.getByRole("menuitemcheckbox", { name: "Show typed names on the drawing" }).click();
   await expect.poll(() => painted(page, [140, 70], 70, 16)).toBeLessThan(bare + 20);
 });
 
 test("picking a tool closes the Add menu", async ({ page }) => {
   await page.locator("#add").click();
   await expect(page.locator("#add-list")).toBeVisible();
-  await page.locator('button[data-tool="hand"]').click();
+  await tool(page, "hand");
   await expect(page.locator("#add-list")).toBeHidden();
 });
 
 test("with Select, a tap on the bare drawing puts away what was read too", async ({ page }) => {
+  await readOnDemand(page);
   await drawBoxToDiamond(page);
   await mermaidify(page);
-  await selectTool(page).click();
+  await tool(page, "select");
   await click(page, [330, 320]);
   await expect(page.locator("#pad")).not.toHaveAttribute("data-read");
 });
 
 test("a tap on the bare drawing or Escape puts away what was read, and a tap on a shape still names it", async ({ page }) => {
+  await readOnDemand(page);
   await drawBoxToDiamond(page);
   await mermaidify(page);
+  await ink(page);
   const pad = page.locator("#pad");
   await expect(pad).toHaveAttribute("data-read", "");
   await click(page, [330, 320]);
   await expect(pad).not.toHaveAttribute("data-read");
   await mermaidify(page);
+  await ink(page);
   await expect(pad).toHaveAttribute("data-read", "");
   await page.keyboard.press("Escape");
   await expect(pad).not.toHaveAttribute("data-read");
+  // Not right after a stroke, when a press that goes nowhere is a dot.
+  await page.waitForTimeout(1_450);
   await click(page, [140, 70]);
   await expect(page.locator("#name-edit")).toBeVisible();
   await expect(pad).toHaveAttribute("data-read", "");
@@ -173,7 +179,7 @@ test("Snap makes a line and a V drawn apart into one clean arrow, which reads wi
   await stroke(page, box(40, 260, 140, 60), "mouse");
   await stroke(page, along([[110, 106], [111, 230]]), "mouse");
   await stroke(page, along([[100, 214], [111, 234], [122, 214]]), "mouse");
-  await selectTool(page).click();
+  await tool(page, "select");
   await stroke(page, along([[86, 120], [110, 200], [136, 246]]), "mouse");
   await page.locator("#sel-bar").getByRole("button", { name: "Snap" }).click();
   await expect(page.locator("#read")).toContainText("Snapped 1 arrow clean");
@@ -209,7 +215,7 @@ test("Copy embed code gives a frame whose page shows the diagram", async ({ page
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await drawBoxToDiamond(page);
   await mermaidify(page);
-  await page.locator("#embed").click();
+  await (await field(page, "#embed")).click();
   await expect(page.locator("#save-status")).toContainText("Embed code copied");
   const html = await page.evaluate(() => navigator.clipboard.readText());
   const src = /<iframe src="([^"]+)" title="Flowchart" width="640" height="\d+"/.exec(html)?.[1];
